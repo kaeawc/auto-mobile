@@ -35,7 +35,7 @@ final class AppSwitcherSnapshotClassifierTests: XCTestCase {
             let elements = try snapshots(name)
             XCTAssertTrue(elements.contains { $0.identifier == "AppSwitcherContentView" })
             XCTAssertTrue(elements.contains { $0.identifier.hasPrefix("card:") })
-            XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements), name)
+            XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: false), name)
         }
     }
 
@@ -43,30 +43,47 @@ final class AppSwitcherSnapshotClassifierTests: XCTestCase {
         for name in ["ios26_5-safari-switcher-open", "ios27_0-safari-switcher-open"] {
             let elements = try snapshots(name)
             XCTAssertTrue(elements.contains { $0.identifier.hasPrefix("card:") && $0.value == "Active" })
-            XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(elements), name)
+            XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: false), name)
         }
     }
 
     func testCapturedHomeScreenIsNotTheSwitcher() throws {
-        XCTAssertFalse(try AppSwitcherSnapshotClassifier.isVisible(snapshots("ios27_0-home-screen-no-switcher")))
+        XCTAssertFalse(try AppSwitcherSnapshotClassifier.isVisible(snapshots("ios27_0-home-screen-no-switcher"), isPad: false))
+    }
+
+    func testIPhoneSwitcherCardsWithoutValueAreVisible() throws {
+        // #19490: on an iPhone 27.2 simulator the runner reads the open switcher's cards with no value.
+        for name in ["ios26_5-safari-switcher-open", "ios27_0-safari-switcher-open"] {
+            let elements = try snapshots(name).map {
+                AppSwitcherSnapshotClassifier.ElementSnapshot(identifier: $0.identifier, frame: $0.frame, value: nil)
+            }
+            XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: false), name)
+        }
+    }
+
+    func testIPadFloatingWindowWithoutValueIsNotTheSwitcher() throws {
+        // The valueless-card rule still holds on iPad, where a floating window keeps a scaled card.
+        let elements = try snapshots("ios27_2-ipad-windowed-files-floating-focused")
+        XCTAssertTrue(elements.contains { $0.identifier.hasPrefix("card:") && $0.value == nil })
+        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: true))
     }
 
     func testEmptyAndScaledCardWithoutContentViewAreNotVisible() throws {
-        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible([]))
+        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible([], isPad: false))
         let cards = try snapshots("ios27_0-safari-switcher-open").filter { $0.identifier.hasPrefix("card:") }
         XCTAssertFalse(cards.isEmpty)
-        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(cards))
+        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(cards, isPad: false))
     }
 
     func testCapturedParkedIPadWindowIsNotTheSwitcher() throws {
         // #18828: the parked window's card is scaled like a switcher card but reports Stashed.
         let elements = try snapshots("ios27_2-ipad-windowed-files-parked-after-home")
         XCTAssertTrue(elements.contains { $0.identifier.hasPrefix("card:") && $0.value == "Stashed" })
-        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements))
+        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: true))
         let active = elements.map {
             AppSwitcherSnapshotClassifier.ElementSnapshot(identifier: $0.identifier, frame: $0.frame, value: "Active")
         }
-        XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(active))
+        XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(active, isPad: true))
     }
 
     func testCapturedStageManagerStripIsNotTheSwitcher() throws {
@@ -77,7 +94,7 @@ final class AppSwitcherSnapshotClassifierTests: XCTestCase {
             "ios27_2-ipad-stage-manager-strip-no-switcher",
             "ios27_2-ipad-windowed-files-floating-focused",
         ] {
-            XCTAssertFalse(try AppSwitcherSnapshotClassifier.isVisible(snapshots(name)), name)
+            XCTAssertFalse(try AppSwitcherSnapshotClassifier.isVisible(snapshots(name), isPad: true), name)
         }
     }
 
@@ -85,16 +102,16 @@ final class AppSwitcherSnapshotClassifierTests: XCTestCase {
         // On the device every card, the inset stage card included, reports Active.
         let elements = try snapshots("ios27_2-ipad-stage-manager-strip-no-switcher")
         XCTAssertTrue(elements.filter { $0.identifier.hasPrefix("card:") }.allSatisfy { $0.value == "Active" })
-        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements))
+        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: true))
         let withoutStrip = elements.filter { $0.frame.width >= 100 || !$0.identifier.hasPrefix("card:") }
-        XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(withoutStrip))
+        XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(withoutStrip, isPad: true))
     }
 
     func testCapturedStageManagerSwitcherIsVisible() throws {
         // Opening the switcher in Stage Manager moves the strip cards partly off screen.
         let elements = try snapshots("ios27_2-ipad-stage-manager-switcher-open")
         XCTAssertTrue(elements.filter { $0.identifier.hasPrefix("card:") }.allSatisfy { $0.value == "Active" })
-        XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(elements))
+        XCTAssertTrue(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: true))
     }
 
     func testCapturedHomeScreensShowTheIconList() throws {
@@ -127,6 +144,6 @@ final class AppSwitcherSnapshotClassifierTests: XCTestCase {
         let elements = try snapshots("ios27_0-safari-foreground-no-switcher").map {
             AppSwitcherSnapshotClassifier.ElementSnapshot(identifier: $0.identifier, frame: $0.frame, value: "Active")
         }
-        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements))
+        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: false))
     }
 }

@@ -241,7 +241,7 @@
     "micromark-extension-gfm-table": "^2.1.2",
     "oxc-parser": "0.160.0",
     "oxfmt": "0.79.0",
-    "oxlint": "1.94.0",
+    "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
     "pixelmatch": "^8.0.0",
     "playwright-core": "1.65.1",

@@ -180,6 +180,15 @@ describe("parseXcuiDebugDescription", () => {
     expect(parseXcuiDebugLine("  Other, 0x1, label: 'Files'")?.value).toBeUndefined();
   });
 
+  test("does not read a bare value from inside a quoted label", () => {
+    const quotedOnly = parseXcuiDebugLine("  StaticText, 0x1, label: 'Status, value: Active'");
+    expect(quotedOnly?.label).toBe("Status, value: Active");
+    expect(quotedOnly?.value).toBeUndefined();
+    expect(
+      parseXcuiDebugLine("  Other, 0x1, label: 'Status, value: Active', value: Paused"),
+    ).toMatchObject({ label: "Status, value: Active", value: "Paused" });
+  });
+
   test("gives a frameless line its parent's frame", () => {
     const dump = [
       "Element subtree:",

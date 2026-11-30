@@ -22,7 +22,8 @@ const QUOTED_FIELDS = ["identifier", "label", "value"] as const;
 const QUOTED_PATTERNS = QUOTED_FIELDS.map(
   (key) => [key, new RegExp(`, ${key}: '(.*?)'${NEXT_FIELD}`)] as const,
 );
-// XCUI prints some values bare (`value: Active`), not quoted.
+// XCUI prints some values bare (`value: Active`), not quoted. Read only outside quoted fields, so
+// a label holding "value: " is not taken for one.
 const BARE_VALUE = new RegExp(`, value: ([^'].*?)${NEXT_FIELD}`);
 const TAPPABLE_TYPES = new Set(["Button", "Cell", "Link", "Switch", "Key"]);
 
@@ -43,13 +44,15 @@ export function parseXcuiDebugLine(line: string): XcuiDebugLine | undefined {
   }
   const [, indent, type, fields] = match;
   const node: XcuiDebugLine = { depth: indent.length, type, frame: readFrame(fields) };
+  let unquoted = fields;
   for (const [key, pattern] of QUOTED_PATTERNS) {
-    const value = pattern.exec(fields)?.[1];
-    if (value !== undefined) {
-      node[key] = value;
+    const match = pattern.exec(fields);
+    if (match) {
+      node[key] = match[1];
+      unquoted = unquoted.replace(match[0], "");
     }
   }
-  const bareValue = node.value === undefined ? BARE_VALUE.exec(fields)?.[1] : undefined;
+  const bareValue = node.value === undefined ? BARE_VALUE.exec(unquoted)?.[1] : undefined;
   if (bareValue !== undefined) {
     node.value = bareValue;
   }

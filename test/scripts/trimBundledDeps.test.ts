@@ -292,6 +292,37 @@ describe("reversible bundled dependency pack trim", () => {
       "v4/mini/index.js unloaded-entrypoints",
     ]);
   });
+  test("fflate's CJS twin under lib/ is pruned; its ESM entries stay", () => {
+    const { root, put } = fixture();
+    const fflate = "node_modules/pkg/node_modules/dep";
+    put(`${fflate}/package.json`, {
+      name: "fflate",
+      main: "./lib/index.cjs",
+      module: "./esm/browser.js",
+      exports: {
+        ".": {
+          node: { import: "./esm/index.mjs", require: "./lib/node.cjs" },
+          import: "./esm/browser.js",
+          require: "./lib/browser.cjs",
+        },
+      },
+      dependencies: { pngjs: "1" },
+    });
+    for (const file of ["esm/index.mjs", "esm/browser.js"]) {
+      put(`${fflate}/${file}`, "export {};");
+    }
+    for (const file of ["lib/index.cjs", "lib/node.cjs", "lib/browser.cjs"]) {
+      put(`${fflate}/${file}`, "module.exports = {};");
+    }
+    const dep = listCandidates(root)
+      .filter((item) => item.path.includes("/dep/") && !item.path.includes("pngjs"))
+      .map((item) => `${item.path.slice(item.path.indexOf("/dep/") + 5)} ${item.class}`);
+    expect(dep).toEqual([
+      "lib/browser.cjs unloaded-entrypoints",
+      "lib/index.cjs unloaded-entrypoints",
+      "lib/node.cjs unloaded-entrypoints",
+    ]);
+  });
   test("an ambiguous zod entry keeps the whole package, unloaded entry points included", () => {
     const { root, put } = fixture();
     const zod = "node_modules/pkg/node_modules/dep";

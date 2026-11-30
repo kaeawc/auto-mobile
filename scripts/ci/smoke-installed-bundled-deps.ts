@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /** Import the bundled closure from the installed tarball without starting AutoMobile. */
 import { realpathSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -15,6 +16,10 @@ export function importSkipReason(
   metadata: PackageJson,
   filenames: readonly string[],
 ): string | undefined {
+  // A bare `import "buffer"` resolves to node:buffer, so the on-disk polyfill is never loaded.
+  if (isBuiltin(metadata.name)) {
+    return "shadowed by the Node builtin of the same name";
+  }
   if (
     metadata.main ||
     metadata.module ||

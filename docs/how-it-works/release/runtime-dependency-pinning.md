@@ -19,9 +19,8 @@ their own location.
 
 The server uses the `zod/v4` and `zod/v3` subpaths exported by **`zod@4.6.7`**
 (`zod/v3` keeps the v3 API for schemas written against it). It remains bundled into
-`dist/`, while the exact root package is also published. Jimp's `@jimp/plugin-*`
-packages declare `zod: ^3.23.8`; a root `overrides.zod` entry lifts those edges onto the
-same 4.x version, so the lock holds one zod copy below no patched floor. Every other
+`dist/`, while the exact root package is also published. Every `@jimp/*` package declares
+`zod: ^4.6.7`, so the lock holds one zod copy and no override is needed. Every other
 inlined package (`werift`, the MCP SDK, `@anthropic-ai/sdk`, …) is not needed at install time and
 lives in `devDependencies`; consumers never install them.
 
@@ -36,20 +35,22 @@ and ignores a published `npm-shrinkwrap.json`. The graph is flattened into exact
   `@material-design-icons/svg` (read from disk through `import.meta.resolve`, which
   the roots derivation counts like a dynamic import) — and every
   **pure-transitive** node of their closure are pinned to exact versions;
-- **shared Jimp validator** — `zod@4.6.7` is a direct exact pin, and `overrides.zod`
-  holds Jimp's `^3.23.8` ranges on it. Jimp's plugins call only the zod API shared by
-  v3 and v4 (`z.object`, `z.number`, `z.union`, …);
+- **shared Jimp validator** — `zod@4.6.7` is a direct exact pin that satisfies every
+  `@jimp/*` range;
 - **platform-native `@img/sharp-*`** binaries stay in `optionalDependencies`
   (already exact-pinned, resolved per platform);
 - non-native `@img` transitives, including sharp's `@img/colour`, remain in
   `dependencies` and are exact-pinned like every other pure-transitive node;
-- `@jimp/diff`, `@jimp/js-png`, and `parse-bmfont-xml` are bundled so their
+- `@jimp/diff` and `parse-bmfont-xml` are bundled so their
   nested `pixelmatch`, `pngjs`, and `xml2js` versions remain part of the
   published artifact instead of being resolved from later registry releases.
   The clean-room gate verifies each bundled owner path, including nested
   dependency paths, not merely that one matching residual exists somewhere in
   the package. The native `@img/sharp-*` binaries remain unbundled and
-  platform-selected.
+  platform-selected. `@jimp/js-png` needs no bundling: its decoder, `@jimp/pngjs`, is an
+  ordinary pinned dependency;
+- `utif2` keeps a nested `pako@1.0.11` beside the hoisted `pako@3.0.3` that `@jimp/pngjs`
+  needs. The manifest records it under `multiVersion`; 1.0.11 is the last 1.x release.
 
 The selected bundle adds about 17 MiB to the package. Source maps do not embed sources by default
 (opt out locally with `AUTOMOBILE_SOURCEMAP_STRIP_SOURCES=false bun run build`), and the tarball
@@ -102,7 +103,8 @@ condition.
 The bundled `zod` is loaded only by the `@jimp/*` closure, through its ESM
 `.` entry. Its `require` condition and `main` (every `.cjs` file) are pruned, and so are its `v3`,
 `mini`, `v4/mini` and `v4-mini` subpaths. Those files go even under a loaded
-wildcard prefix such as `./v4/locales/*`. Package metadata and legal notices (LICENSE, NOTICE, COPYING, PATENTS,
+wildcard prefix such as `./v4/locales/*`. The bundled `fflate` is loaded only by `@jimp/core`, through its ESM `node` entry, so its
+`require` condition, `main` and `lib/` CJS twin go too. Package metadata and legal notices (LICENSE, NOTICE, COPYING, PATENTS,
 AUTHORS) are never removed. Runtime entry points and wildcard export prefixes are
 protected, except that declarations and maps are pruned inside wildcard prefixes
 because nothing loads them. A candidate that any retained JS file names literally

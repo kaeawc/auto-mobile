@@ -18,17 +18,16 @@ updates:
     ignore:
       # These top-level entries are transitive pins hoisted to a single copy by
       # scripts/release/pin-runtime-deps.ts (issue #5421), NOT packages our code
-      # bumps directly. Their real consumers (jimp plugins, utif2, xml2js) lock
+      # bumps directly. Their real consumers (@jimp/* packages, utif2, xml2js) lock
       # them to an older major, so a Dependabot major bump only leaves a dead
       # duplicate copy and reddens the pinned runtime-graph check. Block the
       # incompatible majors; in-range patches remain welcome.
       #
-      #   zod        — ~15 @jimp/plugin-* need ^3.23.8 (v3 API); our MCP schemas
-      #                use the v4 API via the `zod/v4` subpath. zod@3.25.x serves
-      #                both from one copy.
-      #   file-type  — @jimp/core needs ^21.3.3
+      #   zod        — every @jimp/* package needs ^4.6.7, and our MCP schemas use the
+      #                `zod/v4` subpath; one copy serves both
+      #   file-type  — @jimp/core needs ^22.3.0
       #   mime       — @jimp/core needs "3"
-      #   pako       — utif2 needs ^1.0.11
+      #   pako       — @jimp/pngjs needs ^3.0.3 (the hoisted pin); utif2 needs ^1.0.11
       - dependency-name: "zod"
         update-types: ["version-update:semver-major"]
       - dependency-name: "file-type"
@@ -69,6 +68,14 @@ updates:
       # included, since even a patch splits the matrix and stales the manifest.
       - dependency-name: "sharp"
       - dependency-name: "@img/*"
+    groups:
+      # jimp and every @jimp/* package share one version; a mixed 1.x/2.x tree
+      # cannot be pinned by scripts/release/pin-runtime-deps.ts, so they move in one PR.
+      # A human still regenerates the manifest (see the sharp note above).
+      jimp:
+        patterns:
+          - "jimp"
+          - "@jimp/*"
   # Android Gradle dependencies
   - package-ecosystem: "gradle"
     directory: "/android"

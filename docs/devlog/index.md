@@ -15,6 +15,7 @@ regenerates the table below.
 
 | Date | Kind | Entry |
 | --- | --- | --- |
+| 2026-11-30 | decision | [Move jimp and every @jimp/* package to 2.2.0 together](2026-11-30-jimp-2-migration.md) |
 | 2026-11-26 | decision | [Prototype web window draws inside the safe area](2026-11-26-prototype-web-safe-drawing.md) |
 | 2026-11-26 | decision | [Prototype patch frames follow the runtime budget](2026-11-26-prototype-patch-frame-budget.md) |
 | 2026-11-25 | concept | [ProtoViewer store policy fit](2026-11-25-protoviewer-store-policy-fit.md) |

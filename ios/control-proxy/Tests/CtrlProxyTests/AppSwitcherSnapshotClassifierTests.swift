@@ -48,7 +48,8 @@ final class AppSwitcherSnapshotClassifierTests: XCTestCase {
     }
 
     func testCapturedHomeScreenIsNotTheSwitcher() throws {
-        XCTAssertFalse(try AppSwitcherSnapshotClassifier.isVisible(snapshots("ios27_0-home-screen-no-switcher"), isPad: false))
+        let elements = try snapshots("ios27_0-home-screen-no-switcher")
+        XCTAssertFalse(AppSwitcherSnapshotClassifier.isVisible(elements, isPad: false))
     }
 
     func testIPhoneSwitcherCardsWithoutValueAreVisible() throws {

@@ -49,7 +49,7 @@ the budget stays at 2.5 MB (the pruned closure is 2.22 MB).
 Two behavior changes needed code:
 
 - Bun defines `self`, so Jimp 2 treats it as a web worker. `loadFont` then fetches the font and reads
-  each page through `Jimp.read("file:///...")`. Jimp reads that URL as a missing path. `loadJimp`
+  each page through `Jimp.read` with a `file:` URL. Jimp reads that URL as a missing path. `loadJimp`
   hides `self` while Jimp evaluates, so fonts are read from disk.
 - Resize now works in premultiplied alpha, so a translucent pixel can differ by one level in a color
   channel (`0x31` at alpha `0x80` becomes `0x32`). The Android icon test pins the new value.

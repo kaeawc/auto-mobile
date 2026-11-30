@@ -36,6 +36,14 @@ test("skip rule distinguishes declarations, commands, and importable entries", (
   }
 });
 
+test("skip rule leaves out a package whose bare name is a Node builtin", () => {
+  // `import "buffer"` resolves to node:buffer, never to the npm polyfill on disk.
+  expect(importSkipReason({ name: "buffer", main: "index.js" }, ["index.js"])).toBe(
+    "shadowed by the Node builtin of the same name",
+  );
+  expect(importSkipReason({ name: "buffer-from", main: "index.js" }, ["index.js"])).toBeUndefined();
+});
+
 test("shared closure traversal imports every nested version from its own directory", async () => {
   const root = scratch.next();
   const put = (directory: string, metadata: object) => {

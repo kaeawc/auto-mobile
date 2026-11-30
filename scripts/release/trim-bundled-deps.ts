@@ -139,6 +139,15 @@ export interface UnloadedEntrypoints {
 }
 
 export const PACKAGE_UNLOADED_ENTRYPOINTS: Record<string, UnloadedEntrypoints> = {
+  // Bundled only as @jimp/core's decompressor, which loads it solely through ESM
+  // `import { ... } from "fflate"` (the "node" + "import" condition, esm/index.mjs).
+  // Its CJS twin under lib/ is dead.
+  fflate: {
+    subpaths: [],
+    conditions: ["require"],
+    main: true,
+    files: (relative) => relative.startsWith("lib/"),
+  },
   // Bundled only as the validator of the @jimp/* closure, which loads it solely through
   // ESM `import { z } from "zod"` ("." import condition). AutoMobile's own zod/v3 and
   // zod/v4 imports are inlined into dist/, so the CJS twin and the v3/mini builds are dead.

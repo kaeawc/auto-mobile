@@ -1,4 +1,3 @@
-import { pathToFileURL } from "node:url";
 import { ActionableError } from "../../../../models/ActionableError";
 import type { ImageBackend, RawImage } from "../../../../utils/image/backend/ImageBackend";
 import { JimpBackend } from "../../../../utils/image/backend/JimpBackend";
@@ -30,15 +29,14 @@ export interface AndroidIconRenderer {
   render(source: IconSource): Promise<AndroidIconLayers>;
 }
 
-function loadMonogramFont() {
-  return Promise.all([import("jimp"), import("jimp/fonts")]).then(
-    ([{ loadFont }, { SANS_128_BLACK }]) => {
-      // Jimp detects Bun as a worker and reads the font with fetch.
-      return loadFont(
-        typeof Bun === "undefined" ? SANS_128_BLACK : pathToFileURL(SANS_128_BLACK).href,
-      );
-    },
-  );
+async function loadMonogramFont() {
+  // Jimp must evaluate first, inside loadJimp's worker-global guard, so loadFont reads from disk.
+  await loadJimp();
+  const [{ loadFont }, { SANS_128_BLACK }] = await Promise.all([
+    import("jimp"),
+    import("jimp/fonts"),
+  ]);
+  return loadFont(SANS_128_BLACK);
 }
 
 export class DefaultAndroidIconRenderer implements AndroidIconRenderer {

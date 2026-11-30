@@ -57,7 +57,7 @@ const EXCLUDE_PREFIXES = ["@types/", "@img/sharp-"];
 // repo's build-time versions. `zod` is a direct exact pin, so every Jimp owner
 // resolves it from the same published package root instead of requiring a
 // duplicate bundle per plugin.
-const BUNDLED_RUNTIME_PACKAGES = ["@jimp/diff", "@jimp/js-png", "parse-bmfont-xml"];
+const BUNDLED_RUNTIME_PACKAGES = ["@jimp/diff", "parse-bmfont-xml"];
 
 interface Intended {
   roots: string[];

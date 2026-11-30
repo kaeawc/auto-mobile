@@ -90,9 +90,9 @@ export function findPackedAssetViolations(
 
 /**
  * Byte budget for the bundled node_modules after the prepack prune (#17686). The pruned
- * closure is ~1.82 MB (zod 4.6.7 ESM-only, #16102); an unpruned one (~10 MB) or a
- * regression that stops pruning zod's unloaded CJS/v3/mini entry points (~3.27 MB) fails
- * it. Raise it only for new runtime code.
+ * closure is ~2.22 MB (zod 4.6.7 and fflate ESM-only); an unpruned one (~10 MB) or a
+ * regression that stops pruning zod's unloaded CJS/v3/mini entry points or fflate's CJS
+ * twin (~3.5 MB) fails it. Raise it only for new runtime code.
  */
 export const BUNDLED_NODE_MODULES_MAX_BYTES = 2_500_000;
 

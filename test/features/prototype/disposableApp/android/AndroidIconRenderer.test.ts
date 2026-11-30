@@ -29,9 +29,10 @@ test("fits a translucent rectangular asset inside the safe zone and preserves it
   const mono = await backend.rawPixels(layers.monochrome);
   expect([fg.width, fg.height, mono.width, mono.height]).toEqual([432, 432, 432, 432]);
   const offset = (x: number, y: number) => (y * fg.width + x) * 4;
-  // 4x2 artwork scales by its diagonal to 236x118, centred at (98, 157).
-  expect(fg.data.readUInt32BE(offset(98, 157))).toBe(0x3164a580);
-  expect(fg.data.readUInt32BE(offset(333, 274))).toBe(0x3164a580);
+  // 4x2 artwork scales by its diagonal to 236x118, centred at (98, 157). Jimp 2 resizes in
+  // premultiplied alpha, so 0x31 at alpha 0x80 round-trips to 0x32; alpha and G/B are exact.
+  expect(fg.data.readUInt32BE(offset(98, 157))).toBe(0x3264a580);
+  expect(fg.data.readUInt32BE(offset(333, 274))).toBe(0x3264a580);
   expect(fg.data.readUInt32BE(offset(97, 157))).toBe(0);
   expect(fg.data.readUInt32BE(offset(98, 156))).toBe(0);
   expect(fg.data.readUInt32BE(offset(334, 275))).toBe(0);

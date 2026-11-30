@@ -125,7 +125,7 @@ describe("runtime dependency graph is pinned (#5421)", () => {
 
   test("runtime packages with conflicting build versions are bundled, not left to re-resolve", () => {
     expect(pkg.bundledDependencies).toEqual(
-      expect.arrayContaining(["@jimp/diff", "@jimp/js-png", "parse-bmfont-xml"]),
+      expect.arrayContaining(["@jimp/diff", "parse-bmfont-xml"]),
     );
   });
 

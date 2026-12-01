@@ -59,8 +59,9 @@ export interface AndroidScreenshotCaptureContext {
 
 export class AndroidScreenshotCapture {
   /**
-   * null = unknown, true = supported, false = unsupported (fall back to ADB screencap). Only
-   * marked unsupported after consecutive failures to avoid disabling on transient timeouts.
+   * null = unknown, true = supported, false = unsupported (fall back to ADB screencap). Marked
+   * unsupported after consecutive failures, whatever the earlier state, to avoid disabling on
+   * transient timeouts.
    */
   a11yScreenshotSupported: boolean | null = null;
   private a11yScreenshotFailures = 0;
@@ -114,12 +115,12 @@ export class AndroidScreenshotCapture {
         }
 
         this.a11yScreenshotFailures++;
-        if (
-          this.a11yScreenshotSupported === null &&
-          this.a11yScreenshotFailures >= A11Y_SCREENSHOT_MAX_FAILURES
-        ) {
+        // Latch on consecutive failures even after an earlier success: a service that worked and
+        // then stopped answering must also back off to ADB until the reprobe cooldown (#19494).
+        if (this.a11yScreenshotFailures >= A11Y_SCREENSHOT_MAX_FAILURES) {
+          const state = this.a11yScreenshotSupported === true ? "stopped answering" : "unsupported";
           logger.info(
-            "[CTRL_PROXY] Accessibility service screenshot not supported after " +
+            `[CTRL_PROXY] Accessibility service screenshot ${state} after ` +
               `${this.a11yScreenshotFailures} consecutive failures, falling back to ADB screencap`,
           );
           this.a11yScreenshotSupported = false;

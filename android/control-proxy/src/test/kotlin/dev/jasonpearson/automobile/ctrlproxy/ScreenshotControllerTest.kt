@@ -15,8 +15,15 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,6 +100,16 @@ class ScreenshotControllerTest {
     ScreenshotController(host, DisplayController(displayHost), SteppingTimer())
 
   private val jpeg = byteArrayOf(1, 2, 3, 4, 5)
+  private lateinit var hardware: Bitmap
+
+  /** A controller on the test scheduler, so the capture timeout runs in virtual time. */
+  private fun TestScope.virtualTimeController() =
+    ScreenshotController(
+      host,
+      DisplayController(displayHost),
+      SteppingTimer(),
+      ioDispatcher = StandardTestDispatcher(testScheduler),
+    )
 
   @Before
   fun stubBitmaps() {
@@ -102,7 +119,7 @@ class ScreenshotControllerTest {
         thirdArg<OutputStream>().write(jpeg)
         true
       }
-    val hardware = mockk<Bitmap>(relaxed = true)
+    hardware = mockk<Bitmap>(relaxed = true)
     every { hardware.width } returns 1080
     every { hardware.height } returns 2400
     every { hardware.copy(Bitmap.Config.ARGB_8888, false) } returns software
@@ -197,6 +214,55 @@ class ScreenshotControllerTest {
     host.behavior = { throw IllegalStateException("service unbound") }
 
     assertEquals(ScreenshotCaptureOutcome.Failure(null), controller.takeScreenshotAsync(0))
+  }
+
+  @Test
+  fun lostCallbackFailsThatCaptureAfterTheTimeout() = runTest {
+    val controller = virtualTimeController()
+    host.behavior = {}
+
+    assertEquals(ScreenshotCaptureOutcome.Failure(null), controller.takeScreenshotAsync(0))
+    assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, currentTime)
+  }
+
+  @Test
+  fun lostCallbackDoesNotBlockTheNextSerializedCapture() = runTest {
+    // Mirrors PrototypeIconCapture.atRest: one lost callback must not hold the lock forever.
+    val controller = virtualTimeController()
+    val atRest = Mutex()
+    var calls = 0
+    host.behavior = { callback -> if (calls++ > 0) callback.onSuccess(screenshotResult()) }
+
+    val first = async { atRest.withLock { controller.takeScreenshotAsync(0) } }
+    val second = async { atRest.withLock { controller.takeScreenshotAsync(0) } }
+
+    assertEquals(ScreenshotCaptureOutcome.Failure(null), first.await())
+    assertTrue(second.await() is ScreenshotCaptureOutcome.Success)
+  }
+
+  @Test
+  fun callbackThatArrivesAfterTheTimeoutRecyclesItsBitmap() = runTest {
+    val controller = virtualTimeController()
+    var pending: TakeScreenshotCallback? = null
+    host.behavior = { pending = it }
+
+    assertEquals(ScreenshotCaptureOutcome.Failure(null), controller.takeScreenshotAsync(0))
+    pending!!.onSuccess(screenshotResult())
+
+    verify(exactly = 1) { hardware.recycle() }
+  }
+
+  @Test
+  fun callbackJustBeforeTheTimeoutStillSucceeds() = runTest {
+    val controller = virtualTimeController()
+    var pending: TakeScreenshotCallback? = null
+    host.behavior = { pending = it }
+
+    val outcome = async { controller.takeScreenshotAsync(0) }
+    testScheduler.advanceTimeBy(ScreenshotController.CAPTURE_TIMEOUT_MS - 1)
+    pending!!.onSuccess(screenshotResult())
+
+    assertTrue(outcome.await() is ScreenshotCaptureOutcome.Success)
   }
 
   @Test

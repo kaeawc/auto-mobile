@@ -211,10 +211,14 @@ internal class CtrlProxyHierarchyHost(private val service: CtrlProxy) : Hierarch
 }
 
 /** Wires [ScreenshotController] to the framework screenshot API (API 30+). */
-internal class CtrlProxyScreenshotHost(private val service: CtrlProxy) : ScreenshotController.Host {
+internal class CtrlProxyScreenshotHost(
+  private val service: CtrlProxy,
+  private val callbackExecutor: ScreenshotCallbackExecutor,
+) : ScreenshotController.Host {
   override fun takeScreenshot(displayId: Int, callback: TakeScreenshotCallback) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      service.takeScreenshot(displayId, service.mainExecutor, callback)
+      // Not mainExecutor: the IME's blocking InputConnection reads starve the main thread (#19494).
+      service.takeScreenshot(displayId, callbackExecutor, callback)
     }
   }
 

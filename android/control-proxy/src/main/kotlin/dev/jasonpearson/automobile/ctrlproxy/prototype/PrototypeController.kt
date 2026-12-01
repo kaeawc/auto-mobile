@@ -310,10 +310,14 @@ class PrototypeController(
    * not showing and never touches the host, so it cannot re-show it. The host's restore also goes
    * through isBlocked, covering a suspension or lock that lands mid-capture. Everything, from the
    * lock waits to [block], must finish within [deadlineMillis], else
-   * [PrototypeCaptureTimeoutException] (the windows are restored all the same).
+   * [PrototypeCaptureTimeoutException] (the windows are restored all the same). The restores are
+   * awaited after that, outside the deadline, for [restoreAwaitMillis] in total across every
+   * surface, so a result that arrived in time is kept however long the restores take and the whole
+   * call stays bounded by the two.
    */
   suspend fun <T> withHiddenForCapture(
     deadlineMillis: Long = ScreenshotController.CAPTURE_TIMEOUT_MS,
+    restoreAwaitMillis: Long = DEFAULT_RESTORE_AWAIT_MILLIS,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T> {
     // Copy-on-write snapshots never wait behind show. Only an entirely suspended set can skip
@@ -322,18 +326,23 @@ class PrototypeController(
     val hosts =
       if (snapshot.isEmpty()) listOf(host)
       else snapshot.filterNot { it.foreground.suspended }.map { it.host }
+    val restores = CaptureRestores(restoreAwaitMillis)
     suspend fun capture(index: Int): PrototypeHiddenCapture<T> {
       if (index == hosts.size) return PrototypeHiddenCapture(block(), true)
-      val outer = hosts[index].withHiddenForCapture { capture(index + 1) }
+      val outer = hosts[index].withHiddenForCapture(restores = restores) { capture(index + 1) }
       return PrototypeHiddenCapture(
         outer.value.value,
         outer.prototypeExcluded && outer.value.prototypeExcluded,
       )
     }
     // One deadline over every host's capture-lock wait, hide, frame wait and [block], so stacked
-    // surfaces share it. Cancellation unwinds each host, which restores its window.
-    return withTimeoutOrNull(deadlineMillis) { capture(0) }
-      ?: throw PrototypeCaptureTimeoutException(deadlineMillis)
+    // surfaces share it. Cancellation unwinds each host, which queues the restore of its window.
+    try {
+      return withTimeoutOrNull(deadlineMillis) { capture(0) }
+        ?: throw PrototypeCaptureTimeoutException(deadlineMillis)
+    } finally {
+      restores.await()
+    }
   }
 
   private val mutex = Mutex()

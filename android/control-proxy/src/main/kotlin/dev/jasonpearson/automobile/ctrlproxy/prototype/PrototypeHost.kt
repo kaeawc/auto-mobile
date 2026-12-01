@@ -54,15 +54,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -105,11 +108,34 @@ const val DEFAULT_HIDE_FRAME_TIMEOUT_MILLIS = 500L
 const val DEFAULT_MAX_HIDDEN_MILLIS = 5_000L
 
 /**
- * How long a hidden capture waits for its restore to run on main before replying. A capture that
- * used the whole [dev.jasonpearson.automobile.ctrlproxy.ScreenshotController.CAPTURE_TIMEOUT_MS]
- * still replies inside the daemon's 3 s CtrlProxy wait with up to three stacked surfaces.
+ * How long a hidden capture waits, in total, for its restores to run on main before replying. It
+ * is one budget for every stacked surface, so a capture that used the whole
+ * [dev.jasonpearson.automobile.ctrlproxy.ScreenshotController.CAPTURE_TIMEOUT_MS] still replies
+ * inside the daemon's 3 s CtrlProxy wait.
  */
 const val DEFAULT_RESTORE_AWAIT_MILLIS = 150L
+
+/**
+ * The restores that hidden captures queued on main. [await] waits for all of them together for at
+ * most [awaitMillis], so surfaces stacked in one capture share the bound instead of adding to it.
+ * Uncancellable: a cancelled caller still gets its window back before the reply.
+ */
+class CaptureRestores(private val awaitMillis: Long = DEFAULT_RESTORE_AWAIT_MILLIS) {
+  private val queued = CopyOnWriteArrayList<Job>()
+
+  internal fun track(restore: Job) {
+    queued += restore
+  }
+
+  suspend fun await() {
+    if (queued.all { it.isCompleted }) return
+    val done =
+      withContext(NonCancellable) { withTimeoutOrNull(awaitMillis) { queued.joinAll() } != null }
+    if (!done) {
+      Log.w("PrototypeHost", "Prototype restore still queued on main after ${awaitMillis}ms")
+    }
+  }
+}
 
 /** Frames awaited after hiding: the one that applies the hide, then one drawn without it. */
 internal const val HIDE_CONFIRM_FRAMES = 2
@@ -271,14 +297,16 @@ interface PrototypeHost : PrototypeHostLifecycle, PrototypeClipboardHost {
    * Every wait is cancellable, so a caller's deadline releases the capture lock even while the main
    * thread is starved. The hide and the restore are posts to main that cannot be recalled: a hide
    * the caller gave up on is skipped, and the restore is queued behind any hide that did run, so
-   * the window is never left hidden. The restore is awaited for at most [restoreAwaitMillis], also
-   * when the caller was cancelled, so an `observe` or a gesture right after the capture sees the
-   * window; a main thread that is still starved then is not waited on any longer.
+   * the window is never left hidden. The restore is awaited, also when the caller was cancelled, so
+   * an `observe` or a gesture right after the capture sees the window; a main thread that is still
+   * starved is not waited on past [DEFAULT_RESTORE_AWAIT_MILLIS]. A caller that stacks hosts passes
+   * one [restores] to all of them and awaits it once, so they share that bound; the host then
+   * only queues its restore.
    */
   suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long = DEFAULT_HIDE_FRAME_TIMEOUT_MILLIS,
     maxHiddenMillis: Long = DEFAULT_MAX_HIDDEN_MILLIS,
-    restoreAwaitMillis: Long = DEFAULT_RESTORE_AWAIT_MILLIS,
+    restores: CaptureRestores? = null,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T>
 }
@@ -1016,7 +1044,22 @@ class DefaultPrototypeHost(
   override suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long,
     maxHiddenMillis: Long,
-    restoreAwaitMillis: Long,
+    restores: CaptureRestores?,
+    block: suspend () -> T,
+  ): PrototypeHiddenCapture<T> {
+    val ownRestores = restores ?: CaptureRestores()
+    try {
+      return hiddenForCapture(frameTimeoutMillis, maxHiddenMillis, ownRestores, block)
+    } finally {
+      // Awaited after the capture lock is free: a later hide is queued behind the restore on main.
+      if (restores == null) ownRestores.await()
+    }
+  }
+
+  private suspend fun <T> hiddenForCapture(
+    frameTimeoutMillis: Long,
+    maxHiddenMillis: Long,
+    restores: CaptureRestores,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T> = captureMutex.withLock {
     val hide = CaptureHide()
@@ -1032,13 +1075,10 @@ class DefaultPrototypeHost(
       PrototypeHiddenCapture(captureWhileHidden(maxHiddenMillis, block), confirmed)
     } finally {
       // The restore is queued behind any hide still waiting on main, so the prototype is never
-      // left hidden. Its wait is bounded and uncancellable: a cancelled caller still gets the
-      // window back before the lock is freed, but a starved main thread holds neither for long.
+      // left hidden, and it is the caller that waits for it, within one bounded budget.
       hide.abandoned = true
       if (!hide.foundNoWindow) {
-        withContext(NonCancellable) {
-          mainThread.runOnMainBounded(restoreAwaitMillis) { restoreAfterCapture(hide.view) }
-        }
+        mainThread.postRestore { restoreAfterCapture(hide.view) }?.let(restores::track)
       }
     }
   }
@@ -1144,11 +1184,14 @@ private suspend fun <T> PrototypeMainThread.onMainCancellable(work: () -> T): T 
 }
 
 /**
- * Runs [work] inline on main, otherwise queues it and waits at most [timeoutMillis] for it to run.
- * A post that outlasts the wait still runs later.
+ * Runs [work] inline on main, otherwise queues it. The returned job completes once it has run; null
+ * when the main queue refused it. A post that is never waited on still runs later.
  */
-private suspend fun PrototypeMainThread.runOnMainBounded(timeoutMillis: Long, work: () -> Unit) {
-  if (isMainThread()) return work()
+private fun PrototypeMainThread.postRestore(work: () -> Unit): Job? {
+  if (isMainThread()) {
+    work()
+    return null
+  }
   val done = CompletableDeferred<Unit>()
   val accepted = post {
     try {
@@ -1157,13 +1200,8 @@ private suspend fun PrototypeMainThread.runOnMainBounded(timeoutMillis: Long, wo
       done.complete(Unit)
     }
   }
-  if (!accepted) {
-    Log.e("PrototypeHost", "Main queue refused work")
-    return
-  }
-  if (withTimeoutOrNull(timeoutMillis) { done.await() } == null) {
-    Log.w("PrototypeHost", "Prototype restore still queued on main after ${timeoutMillis}ms")
-  }
+  if (!accepted) Log.e("PrototypeHost", "Main queue refused work")
+  return done.takeIf { accepted }
 }
 
 /** Places a floating window's top-start corner at [origin], in screen px. */

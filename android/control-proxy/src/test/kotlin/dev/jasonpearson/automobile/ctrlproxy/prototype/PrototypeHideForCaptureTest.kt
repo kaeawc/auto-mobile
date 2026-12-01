@@ -327,15 +327,43 @@ class PrototypeHideForCaptureTest {
         async(start = CoroutineStart.UNDISPATCHED) { host.withHiddenForCapture { visibility() } }
       main.drain()
       runCurrent()
-      val captured = testScheduler.currentTime
       assertFalse(capture.isCompleted)
-      advanceTimeBy(DEFAULT_RESTORE_AWAIT_MILLIS)
+      advanceTimeBy(DEFAULT_RESTORE_AWAIT_MILLIS - 1)
       runCurrent()
-      assertEquals(captured + DEFAULT_RESTORE_AWAIT_MILLIS, testScheduler.currentTime)
+      assertFalse(capture.isCompleted)
+      advanceTimeBy(1)
+      runCurrent()
+      assertTrue(capture.isCompleted)
       assertEquals(PrototypeHiddenCapture("hidden", prototypeExcluded = true), capture.await())
       // The queued restore still runs once main recovers, and the capture lock is free again.
       assertEquals(View.INVISIBLE, manager.view!!.visibility)
       main.drain()
+      assertEquals(View.VISIBLE, manager.view!!.visibility)
+    }
+
+  @Test
+  fun `a host given shared restores queues its restore and leaves the wait to the caller`() =
+    runTest {
+      host.show()
+      main.onMain = false
+      val restores = CaptureRestores()
+      val capture =
+        async(start = CoroutineStart.UNDISPATCHED) {
+          host.withHiddenForCapture(restores = restores) { visibility() }
+        }
+      main.drain() // the hide
+      runCurrent()
+      // The reply does not wait for the restore: the caller awaits it with the other hosts'.
+      assertTrue(capture.isCompleted)
+      assertEquals(0L, testScheduler.currentTime)
+      assertEquals(1, main.pending.size)
+      val awaited = async { restores.await() }
+      runCurrent()
+      assertFalse(awaited.isCompleted)
+      main.drain()
+      runCurrent()
+      assertTrue(awaited.isCompleted)
+      assertEquals(0L, testScheduler.currentTime)
       assertEquals(View.VISIBLE, manager.view!!.visibility)
     }
 

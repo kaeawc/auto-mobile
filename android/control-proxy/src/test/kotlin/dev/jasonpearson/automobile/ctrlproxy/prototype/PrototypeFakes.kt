@@ -234,10 +234,14 @@ internal class FakePrototypeHost : PrototypeHost {
    */
   var captureHideMillis = 0L
 
+  /** Keeps each capture's restore pending until the test completes it, as on a starved main. */
+  var starveRestore = false
+  val restoreJobs = mutableListOf<CompletableDeferred<Unit>>()
+
   override suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long,
     maxHiddenMillis: Long,
-    restoreAwaitMillis: Long,
+    restores: CaptureRestores?,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T> {
     calls += "hideForCapture"
@@ -247,6 +251,12 @@ internal class FakePrototypeHost : PrototypeHost {
       return PrototypeHiddenCapture(block(), prototypeExcluded = captureExcluded)
     } finally {
       captureHidden = false
+      if (starveRestore) {
+        CompletableDeferred<Unit>().also {
+          restoreJobs += it
+          restores?.track(it)
+        }
+      }
     }
   }
 }

@@ -7,8 +7,11 @@ import dev.jasonpearson.automobile.protocol.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -484,6 +487,56 @@ class PrototypeMultiSurfaceTest {
       PrototypeHiddenCapture("pixels", true),
       controller.withHiddenForCapture(2_000L) { "pixels" },
     )
+  }
+
+  @Test
+  fun `four stacked starved surfaces share one restore budget after the deadline`() = runTest {
+    listOf("a", "b", "c", "d").forEach { show(it) }
+    hosts.forEach { it.starveRestore = true }
+    val outcome = async {
+      runCatching { controller.withHiddenForCapture(2_000L) { awaitCancellation() } }
+    }
+    advanceTimeBy(2_000L)
+    runCurrent()
+    // The deadline fired and every host queued its restore; none of them is done.
+    assertEquals(4, hosts.sumOf { it.restoreJobs.size })
+    assertFalse(outcome.isCompleted)
+    advanceTimeBy(DEFAULT_RESTORE_AWAIT_MILLIS - 1)
+    runCurrent()
+    assertFalse(outcome.isCompleted)
+    advanceTimeBy(1)
+    runCurrent()
+    // One bound for all four (not 4 x 150 ms), so the reply is at the deadline + 150 ms.
+    assertTrue(outcome.await().exceptionOrNull() is PrototypeCaptureTimeoutException)
+    assertEquals(2_000L + DEFAULT_RESTORE_AWAIT_MILLIS, testScheduler.currentTime)
+  }
+
+  @Test
+  fun `a frame captured just before the deadline is kept while the restores are slow`() = runTest {
+    show("a")
+    show("b")
+    hosts.forEach { it.starveRestore = true }
+    val slowRestore = launch {
+      delay(2_550L)
+      hosts.forEach { host -> host.restoreJobs.forEach { it.complete(Unit) } }
+    }
+    val captured = controller.withHiddenForCapture(2_500L) {
+      delay(2_450L)
+      "pixels"
+    }
+    // The restores outlast the 2.5 s deadline, yet the frame taken at 2.45 s is not discarded.
+    assertEquals(PrototypeHiddenCapture("pixels", true), captured)
+    assertEquals(2_550L, testScheduler.currentTime)
+    slowRestore.join()
+  }
+
+  @Test
+  fun `restores that never run do not hang a capture that finished in time`() = runTest {
+    show("a")
+    hosts[0].starveRestore = true
+    val captured = controller.withHiddenForCapture(2_500L) { "pixels" }
+    assertEquals(PrototypeHiddenCapture("pixels", true), captured)
+    assertEquals(DEFAULT_RESTORE_AWAIT_MILLIS, testScheduler.currentTime)
   }
 
   @Test

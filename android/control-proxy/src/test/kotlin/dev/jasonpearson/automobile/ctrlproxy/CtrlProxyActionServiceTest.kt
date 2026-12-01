@@ -260,8 +260,8 @@ class CtrlProxyActionServiceTest {
         lifecycle = PrototypeLifecycle(FakePrototypeTimer()),
       ),
     )
-    // API 29 returns the unsupported-capture failure before Dispatchers.IO or the platform API.
-    // The real broadcast path still selects the display and enters the host's hide/restore path.
+    // API 29 returns the unsupported-capture failure before Dispatchers.IO or the platform API, and
+    // before the host's hide/restore path: an unsupported capture has nothing to hide for.
     fixture.actions.requestScreenshot(RequestScreenshot(requestId = null))
     runCurrent()
     var result = resultSince(messages, 0, "screenshot_error")
@@ -287,10 +287,7 @@ class CtrlProxyActionServiceTest {
           CtrlProxyScreenshotWire.GENERIC_ERROR,
           result["error"]?.jsonPrimitive?.content,
         )
-        assertEquals(
-          if (hide == true) listOf("hideForCapture") else emptyList<String>(),
-          host.calls.drop(hostCallsBefore),
-        )
+        assertEquals(emptyList<String>(), host.calls.drop(hostCallsBefore))
         assertFalse(host.captureHidden)
       }
     }

@@ -235,6 +235,34 @@ class ScreenshotControllerTest {
   }
 
   @Test
+  fun aroundScopeWrapsTheCaptureAndTheEncodeRunsAfterIt() = runTest {
+    val events = mutableListOf<String>()
+    host.behavior = {
+      events += "callback"
+      it.onSuccess(screenshotResult())
+    }
+
+    val outcome =
+      controller.takeScreenshotAsync(0) { capture ->
+        events += "enter"
+        capture().also { events += "exit" }
+      }
+
+    assertEquals(listOf("enter", "callback", "exit"), events)
+    assertTrue(outcome is ScreenshotCaptureOutcome.Success)
+  }
+
+  @Test
+  fun aFailureFromTheAroundScopeSkipsTheCapture() = runTest {
+    host.behavior = { it.onSuccess(screenshotResult()) }
+
+    val outcome = controller.takeScreenshotAsync(0) { ScreenshotCallbackResult.Failed(null) }
+
+    assertEquals(ScreenshotCaptureOutcome.Failure(null), outcome)
+    assertTrue(host.requestedDisplays.isEmpty())
+  }
+
+  @Test
   fun lostCallbackFailsThatCaptureAfterTheTimeout() = runTest {
     val controller = virtualTimeController()
     host.behavior = {}

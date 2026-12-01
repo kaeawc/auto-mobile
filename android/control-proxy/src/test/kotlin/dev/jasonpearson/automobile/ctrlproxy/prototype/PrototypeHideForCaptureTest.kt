@@ -271,8 +271,14 @@ class PrototypeHideForCaptureTest {
     main.onMain = false
     assertEquals(null, withinDeadline { host.withHiddenForCapture { "first" } })
     val firstEnd = testScheduler.currentTime
-    // The lock was released: the next call gets its own full deadline rather than waiting on it.
-    assertEquals(null, withinDeadline { host.withHiddenForCapture { "second" } })
+    // The hide the first call gave up on, then its restore.
+    assertEquals(2, main.pending.size)
+    // The lock was released: the next call reaches its own hide (a third post) instead of waiting
+    // on the first, and gets its own full deadline.
+    val second = async { withinDeadline { host.withHiddenForCapture { "second" } } }
+    runCurrent()
+    assertEquals(3, main.pending.size)
+    assertEquals(null, second.await())
     assertEquals(firstEnd + ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
     main.drain()
     assertEquals(View.VISIBLE, manager.view!!.visibility)

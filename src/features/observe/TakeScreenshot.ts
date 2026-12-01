@@ -87,7 +87,7 @@ const ANDROID_HIDDEN_PROTOTYPE_SCREENSHOT_TIMEOUT_MS = 10000;
 
 const SCREENSHOT_CLEANUP_TIMEOUT_MS = 1500;
 /** How long the host waits for the CtrlProxy iOS screenshot; the prototype hide deadline derives from it. */
-const IOS_SCREENSHOT_TIMEOUT_MS = 10000;
+export const IOS_SCREENSHOT_TIMEOUT_MS = 10000;
 
 export { replaceScreenshotExtension } from "../../utils/screenshot/screenshotFormats";
 

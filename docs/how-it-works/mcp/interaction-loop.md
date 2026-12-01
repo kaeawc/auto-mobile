@@ -182,9 +182,9 @@ When the gate ran, the observation carries `settleMs` (polling time) and `settle
 the screen kept changing or reads were slow; `settlePolls` tells the two apart. A failed
 or cancelled settle read returns the action's own capture with `settled: false` and
 `settleMs` but no `settlePolls`. Both are absent when the action was never gated.
-`captureMs` times the adopted observation's screenshot, which `settleMs` excludes. Its
-deadline runs from the request, queue time included; on expiry the observation returns
-without a screenshot and `freshness.warning` says so.
+`captureMs` times the returned observation's screenshot, which `settleMs` excludes. Its
+deadline is per platform and runs from the request, queue time included; on expiry the
+observation returns without a screenshot and `freshness.warning` says so.
 
 In diff mode (`--actions-diff-observe`) `settled`, `settleMs`, `settlePolls` and `captureMs`
 ride on the diff alongside `activeWindow` and `freshness`, so one accessor works

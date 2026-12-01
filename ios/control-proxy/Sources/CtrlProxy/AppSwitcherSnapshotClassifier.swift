@@ -3,9 +3,10 @@ import Foundation
 /// SpringBoard keeps full-screen switcher cards behind foreground apps. Only a scaled card
 /// inside the switcher content is evidence that the App Switcher is actually presented.
 /// Stage Manager keeps an inset stage card and small strip cards, all scaled and Active, while
-/// no switcher is open. A strip card fully on screen, or a live card with no value, means the
-/// switcher is not presented; opening it moves the strip cards partly off screen and enlarges
-/// them (#19455).
+/// no switcher is open. A strip card fully on screen means the switcher is not presented; opening
+/// it moves the strip cards partly off screen and enlarges them (#19455). On iPad a card with no
+/// value is a live windowed app, not a switcher card. iPhone switcher cards can read with no
+/// value, so that rule is iPad only (#19490).
 enum AppSwitcherSnapshotClassifier {
     struct ElementSnapshot {
         let identifier: String
@@ -27,7 +28,7 @@ enum AppSwitcherSnapshotClassifier {
     /// Stage Manager strip cards are under a tenth of the screen wide; switcher cards are far wider.
     static let stripCardMaxWidthFraction: CGFloat = 0.15
 
-    static func isVisible(_ elements: [ElementSnapshot]) -> Bool {
+    static func isVisible(_ elements: [ElementSnapshot], isPad: Bool) -> Bool {
         let contentViews = elements.filter {
             $0.identifier == "AppSwitcherContentView" && $0.frame.width > 0 && $0.frame.height > 0
         }
@@ -35,7 +36,7 @@ enum AppSwitcherSnapshotClassifier {
             $0.identifier.hasPrefix("card:") && $0.value != stashedCardValue
                 && $0.frame.width > 0 && $0.frame.height > 0
         }
-        guard !cards.contains(where: { ($0.value ?? "").isEmpty }) else { return false }
+        guard !isPad || !cards.contains(where: { ($0.value ?? "").isEmpty }) else { return false }
         return contentViews.contains { content in
             let showsStrip = cards.contains { card in
                 card.frame.minX >= content.frame.minX && card.frame.maxX <= content.frame.maxX

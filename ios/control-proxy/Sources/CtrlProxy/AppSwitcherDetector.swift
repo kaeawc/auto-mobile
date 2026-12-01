@@ -16,7 +16,9 @@ import Foundation
                         identifier: $0.identifier, frame: $0.frame, value: $0.value as? String
                     )
                 }
-            return AppSwitcherSnapshotClassifier.isVisible(snapshots)
+            return AppSwitcherSnapshotClassifier.isVisible(
+                snapshots, isPad: UIDevice.current.userInterfaceIdiom == .pad
+            )
         }
     }
 

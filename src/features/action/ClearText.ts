@@ -162,6 +162,27 @@ export function getFocusedTextFieldIdentity(
   return undefined;
 }
 
+/**
+ * Whether the hierarchy holds an editable control, focused or not, with the stable identity
+ * {@link getFocusedTextFieldIdentity} returned for it earlier (#19496).
+ */
+export function hasTextFieldWithIdentity(
+  viewHierarchy: ViewHierarchyResult,
+  identity: string,
+  parser: ElementParser = new DefaultElementParser(),
+): boolean {
+  let found = false;
+  for (const rootNode of extractSearchRootGroups(viewHierarchy, parser).flat()) {
+    parser.traverseNode(rootNode, (node: ViewHierarchyNode) => {
+      const properties = parser.extractNodeProperties(node);
+      if (!found && isTextInputProperties(properties)) {
+        found = focusedTextFieldIdentity(properties, true) === identity;
+      }
+    });
+  }
+  return found;
+}
+
 function focusedTextFieldIdentity(
   properties: Record<string, unknown>,
   allowClassOnly = false,
@@ -419,6 +440,10 @@ function isFocusedTextInputProperties(nodeProperties: Record<string, unknown>): 
   if (nodeProperties.focused !== "true" && nodeProperties.focused !== true) {
     return false;
   }
+  return isTextInputProperties(nodeProperties);
+}
+
+function isTextInputProperties(nodeProperties: Record<string, unknown>): boolean {
   const nodeClass = nodeProperties.class ?? nodeProperties.className;
   const hasKnownInputClass =
     typeof nodeClass === "string" &&

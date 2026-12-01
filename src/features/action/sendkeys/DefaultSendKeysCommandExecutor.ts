@@ -24,7 +24,7 @@ import { readImeEditorState } from "./ImeEditorState";
 import type { AndroidModeTyper } from "./AndroidModeTyper";
 import { A11yTyper } from "./A11yTyper";
 import { EventOnlyTyper } from "./EventOnlyTyper";
-import { PasswordRouting, noteAutoA11yFallback } from "./PasswordRouting";
+import { PasswordRouting, noteAutoA11yFallback, type FocusReadOptions } from "./PasswordRouting";
 import { createSendKeysTextClient } from "./CtrlProxyTextClient";
 import {
   caughtErrorCodeFields,
@@ -84,6 +84,7 @@ import type {
   SendKeysOperation,
   SendKeysTextClient,
   SendKeysTypeCommand,
+  SendKeysTypeContext,
   SendKeysTypingMode,
   TextActionResult,
 } from "../SendKeys";
@@ -324,6 +325,7 @@ export class DefaultSendKeysCommandExecutor implements SendKeysCommandExecutor {
       supportsImePasswordCommit: () => this.textClient.supportsImePasswordCommit(),
       getEventAllKeyEventPlan: (grapheme) => this.getEventAllKeyEventPlan(grapheme),
       hasFocusedPasswordField: (hierarchy) => hasFocusedPasswordField(hierarchy),
+      timer: this.timer,
     });
   }
 
@@ -409,14 +411,18 @@ export class DefaultSendKeysCommandExecutor implements SendKeysCommandExecutor {
     command: SendKeysTypeCommand,
     signal?: AbortSignal,
     display?: string,
+    context: SendKeysTypeContext = {},
   ): Promise<SendKeysCommandResult> {
-    return this.imeTraceContext.run({}, () => this.typeWithTraceContext(command, signal, display));
+    return this.imeTraceContext.run({}, () =>
+      this.typeWithTraceContext(command, signal, display, context),
+    );
   }
 
   private async typeWithTraceContext(
     command: SendKeysTypeCommand,
-    signal?: AbortSignal,
-    display?: string,
+    signal: AbortSignal | undefined,
+    display: string | undefined,
+    { afterSameCallCommit }: SendKeysTypeContext,
   ): Promise<SendKeysCommandResult> {
     signal?.throwIfAborted();
     const operation = command.operation ?? "insert";
@@ -441,7 +447,11 @@ export class DefaultSendKeysCommandExecutor implements SendKeysCommandExecutor {
         };
       }
       this.session.typingPasswordField = this.knownPrototypePasswordTarget();
-      const routing = await this.resolveAutoPasswordMode(requestedMode, operation, signal, display);
+      const routing = await this.resolveAutoPasswordMode(requestedMode, operation, {
+        signal,
+        display,
+        afterSameCallCommit,
+      });
       resolvedMode = routing.mode;
       baseResult.resolvedMode = this.reportedMode(resolvedMode);
       this.session.typingPasswordField = this.isPasswordRouting(routing.passwordField);
@@ -801,10 +811,9 @@ export class DefaultSendKeysCommandExecutor implements SendKeysCommandExecutor {
   private resolveAutoPasswordMode(
     requestedMode: SendKeysTypingMode,
     operation: SendKeysOperation,
-    signal?: AbortSignal,
-    display?: string,
+    options: FocusReadOptions,
   ) {
-    return this.passwordRouting.resolveAutoPasswordMode(requestedMode, operation, signal, display);
+    return this.passwordRouting.resolveAutoPasswordMode(requestedMode, operation, options);
   }
 
   private verifyPasswordRouting(

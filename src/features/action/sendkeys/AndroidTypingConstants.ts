@@ -27,10 +27,52 @@ export const ANDROID_TYPE_FOCUS_FAILURE: FocusedInputFailure = {
 /** Thrown where a `type` path rejects before dispatch; the command result carries its code. */
 export class NoFocusedEditableError extends ActionableError {
   readonly errorCode = NO_FOCUSED_EDITABLE_ERROR_CODE;
+  /** What the last focus read saw, when the pre-check recorded it (#19496). */
+  readonly evidence?: NoFocusEvidence;
 
-  constructor() {
-    super(ANDROID_TYPE_FOCUSED_INPUT_ERROR);
+  constructor(evidence?: NoFocusEvidence) {
+    super(noFocusedEditableMessage(evidence));
+    this.evidence = evidence;
   }
+}
+
+/** Whether the hierarchy a focus pre-check read could be trusted to show focus (#19496). */
+export type FocusHierarchyQuality = { kind: "fresh" } | { kind: "degraded"; reason: string };
+
+/** What the focus pre-check saw on its last read before it gave up (#19496). */
+export interface NoFocusEvidence {
+  hierarchy: FocusHierarchyQuality;
+  /** Hierarchy reads made, including the rechecks after a same-call commit. */
+  reads: number;
+  /** Time spent rechecking after the first read, in milliseconds. */
+  recheckMs: number;
+  /** Whether the field the previous command typed into is still in the last hierarchy. */
+  previousField?: "present" | "missing";
+}
+
+/**
+ * The client-facing no-focus message: the actionable remedy, then whether focus was missing
+ * from a fresh, complete hierarchy or could not be read from a stale or degraded one.
+ */
+export function noFocusedEditableMessage(evidence?: NoFocusEvidence): string {
+  if (evidence === undefined) {
+    return ANDROID_TYPE_FOCUSED_INPUT_ERROR;
+  }
+  const rechecked =
+    evidence.reads > 1
+      ? ` after ${evidence.reads} reads over ${evidence.recheckMs} ms following the previous command's commit`
+      : "";
+  const previous =
+    evidence.previousField === "present"
+      ? " The field the previous command typed into is on screen but not focused."
+      : evidence.previousField === "missing"
+        ? " The field the previous command typed into is no longer in the hierarchy."
+        : "";
+  const hierarchy =
+    evidence.hierarchy.kind === "fresh"
+      ? ` A fresh, complete view hierarchy showed no focused editable field${rechecked}.`
+      : ` Focus could not be confirmed${rechecked}: the view hierarchy was stale or degraded (${evidence.hierarchy.reason}), so this may be an observation problem rather than lost focus; observe again before refocusing.`;
+  return `${ANDROID_TYPE_FOCUSED_INPUT_ERROR}${hierarchy}${previous}`;
 }
 
 // Give posted formatters/recomposition a bounded chance to finish after a mismatch.

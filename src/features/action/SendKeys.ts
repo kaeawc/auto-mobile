@@ -250,6 +250,15 @@ export interface SendKeysCommandExecution {
   imeEditorState?: ImeEditorState;
 }
 
+/** What the sendKeys call knows about a `type` command's place in it. */
+export interface SendKeysTypeContext {
+  /**
+   * The previous command in this call was a `type` that succeeded, so a focus pre-check that
+   * finds no focused field re-reads briefly before failing (#19496).
+   */
+  afterSameCallCommit?: boolean;
+}
+
 export interface SendKeysCommandExecutor {
   /** Confirm enter has reached the field before a following accessibility insertion. */
   withEnterReadBack?(
@@ -271,6 +280,7 @@ export interface SendKeysCommandExecutor {
     command: SendKeysTypeCommand,
     signal?: AbortSignal,
     display?: string,
+    context?: SendKeysTypeContext,
   ): Promise<SendKeysCommandResult>;
   key(
     command: SendKeysKeyCommand,

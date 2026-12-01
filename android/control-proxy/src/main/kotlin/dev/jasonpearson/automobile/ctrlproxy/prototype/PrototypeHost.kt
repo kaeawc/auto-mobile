@@ -104,6 +104,13 @@ const val DEFAULT_HIDE_FRAME_TIMEOUT_MILLIS = 500L
 /** The longest a capture may keep the prototype hidden; the window is restored when it expires. */
 const val DEFAULT_MAX_HIDDEN_MILLIS = 5_000L
 
+/**
+ * How long a hidden capture waits for its restore to run on main before replying. A capture that
+ * used the whole [dev.jasonpearson.automobile.ctrlproxy.ScreenshotController.CAPTURE_TIMEOUT_MS]
+ * still replies inside the daemon's 3 s CtrlProxy wait with up to three stacked surfaces.
+ */
+const val DEFAULT_RESTORE_AWAIT_MILLIS = 150L
+
 /** Frames awaited after hiding: the one that applies the hide, then one drawn without it. */
 internal const val HIDE_CONFIRM_FRAMES = 2
 private const val ESCAPE_PILL_TOP_PADDING_DP = 8
@@ -264,11 +271,14 @@ interface PrototypeHost : PrototypeHostLifecycle, PrototypeClipboardHost {
    * Every wait is cancellable, so a caller's deadline releases the capture lock even while the main
    * thread is starved. The hide and the restore are posts to main that cannot be recalled: a hide
    * the caller gave up on is skipped, and the restore is queued behind any hide that did run, so
-   * the window is never left hidden. The restore is not awaited.
+   * the window is never left hidden. The restore is awaited for at most [restoreAwaitMillis], also
+   * when the caller was cancelled, so an `observe` or a gesture right after the capture sees the
+   * window; a main thread that is still starved then is not waited on any longer.
    */
   suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long = DEFAULT_HIDE_FRAME_TIMEOUT_MILLIS,
     maxHiddenMillis: Long = DEFAULT_MAX_HIDDEN_MILLIS,
+    restoreAwaitMillis: Long = DEFAULT_RESTORE_AWAIT_MILLIS,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T>
 }
@@ -1006,6 +1016,7 @@ class DefaultPrototypeHost(
   override suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long,
     maxHiddenMillis: Long,
+    restoreAwaitMillis: Long,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T> = captureMutex.withLock {
     val hide = CaptureHide()
@@ -1020,10 +1031,15 @@ class DefaultPrototypeHost(
       if (!confirmed) Log.w(TAG, "Prototype hide unconfirmed after ${frameTimeoutMillis}ms")
       PrototypeHiddenCapture(captureWhileHidden(maxHiddenMillis, block), confirmed)
     } finally {
-      // Never suspends: on timeout, error or cancel the lock is freed at once. The restore is
-      // queued behind any hide still waiting on main, so the prototype is never left hidden.
+      // The restore is queued behind any hide still waiting on main, so the prototype is never
+      // left hidden. Its wait is bounded and uncancellable: a cancelled caller still gets the
+      // window back before the lock is freed, but a starved main thread holds neither for long.
       hide.abandoned = true
-      mainThread.runOnMain { restoreAfterCapture(hide.view) }
+      if (!hide.foundNoWindow) {
+        withContext(NonCancellable) {
+          mainThread.runOnMainBounded(restoreAwaitMillis) { restoreAfterCapture(hide.view) }
+        }
+      }
     }
   }
 
@@ -1031,9 +1047,18 @@ class DefaultPrototypeHost(
   private inner class CaptureHide {
     /** Set by the caller once it stops waiting, before the restore is queued behind the hide. */
     @Volatile var abandoned = false
-    var view: View? = null
+    @Volatile var view: View? = null
 
-    fun hideOnMain(): View? = if (abandoned) null else hideForCaptureOnMain().also { view = it }
+    /** The hide ran on main and found no window, so there is nothing to restore. */
+    @Volatile var foundNoWindow = false
+
+    fun hideOnMain(): View? {
+      if (abandoned) return null
+      return hideForCaptureOnMain().also {
+        view = it
+        foundNoWindow = it == null
+      }
+    }
   }
 
   /** The view hidden for a capture, or null when no window is showing. */
@@ -1118,9 +1143,27 @@ private suspend fun <T> PrototypeMainThread.onMainCancellable(work: () -> T): T 
   }
 }
 
-/** Runs [work] inline on main, otherwise queues it without waiting for it. */
-private fun PrototypeMainThread.runOnMain(work: () -> Unit) {
-  if (isMainThread()) work() else if (!post(work)) Log.e("PrototypeHost", "Main queue refused work")
+/**
+ * Runs [work] inline on main, otherwise queues it and waits at most [timeoutMillis] for it to run.
+ * A post that outlasts the wait still runs later.
+ */
+private suspend fun PrototypeMainThread.runOnMainBounded(timeoutMillis: Long, work: () -> Unit) {
+  if (isMainThread()) return work()
+  val done = CompletableDeferred<Unit>()
+  val accepted = post {
+    try {
+      work()
+    } finally {
+      done.complete(Unit)
+    }
+  }
+  if (!accepted) {
+    Log.e("PrototypeHost", "Main queue refused work")
+    return
+  }
+  if (withTimeoutOrNull(timeoutMillis) { done.await() } == null) {
+    Log.w("PrototypeHost", "Prototype restore still queued on main after ${timeoutMillis}ms")
+  }
 }
 
 /** Places a floating window's top-start corner at [origin], in screen px. */

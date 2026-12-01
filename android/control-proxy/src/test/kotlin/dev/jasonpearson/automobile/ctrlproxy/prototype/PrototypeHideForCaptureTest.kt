@@ -237,7 +237,11 @@ class PrototypeHideForCaptureTest {
       var captured = false
       val capture = withinDeadline { host.withHiddenForCapture { captured = true } }
       assertEquals(null, capture)
-      assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
+      // The deadline, then the restore's own bound: a starved main thread is not waited on longer.
+      assertEquals(
+        ScreenshotController.CAPTURE_TIMEOUT_MS + DEFAULT_RESTORE_AWAIT_MILLIS,
+        testScheduler.currentTime,
+      )
       assertFalse(captured)
       // The thread recovers: the abandoned hide is skipped and the restore finds nothing to undo.
       main.drain()
@@ -258,8 +262,11 @@ class PrototypeHideForCaptureTest {
       main.onMain = false // the main thread stalls while the capture is hidden
       advanceTimeBy(ScreenshotController.CAPTURE_TIMEOUT_MS)
       assertEquals(null, capture.await())
-      // The restore is queued, not awaited: the call returned at its deadline.
-      assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
+      // The call returned at its deadline plus the bounded restore wait, not stuck behind main.
+      assertEquals(
+        ScreenshotController.CAPTURE_TIMEOUT_MS + DEFAULT_RESTORE_AWAIT_MILLIS,
+        testScheduler.currentTime,
+      )
       assertEquals(View.INVISIBLE, manager.view!!.visibility)
       main.drain()
       assertEquals(View.VISIBLE, manager.view!!.visibility)
@@ -279,7 +286,10 @@ class PrototypeHideForCaptureTest {
     runCurrent()
     assertEquals(3, main.pending.size)
     assertEquals(null, second.await())
-    assertEquals(firstEnd + ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
+    assertEquals(
+      firstEnd + ScreenshotController.CAPTURE_TIMEOUT_MS + DEFAULT_RESTORE_AWAIT_MILLIS,
+      testScheduler.currentTime,
+    )
     main.drain()
     assertEquals(View.VISIBLE, manager.view!!.visibility)
     main.onMain = true
@@ -288,6 +298,80 @@ class PrototypeHideForCaptureTest {
       host.withHiddenForCapture { visibility() },
     )
     assertEquals(View.VISIBLE, manager.view!!.visibility)
+  }
+
+  @Test
+  fun `the restore ran on main before the reply`() = runTest {
+    host.show()
+    main.onMain = false
+    val capture =
+      async(start = CoroutineStart.UNDISPATCHED) { host.withHiddenForCapture { visibility() } }
+    main.drain() // the hide
+    runCurrent()
+    // The capture is done and its restore is queued: the reply waits for it.
+    assertEquals(1, main.pending.size)
+    assertFalse(capture.isCompleted)
+    main.drain()
+    runCurrent()
+    assertEquals(View.VISIBLE, manager.view!!.visibility)
+    assertTrue(capture.isCompleted)
+    assertEquals(PrototypeHiddenCapture("hidden", prototypeExcluded = true), capture.await())
+  }
+
+  @Test
+  fun `a restore stuck behind a starved main thread does not hold the reply past its bound`() =
+    runTest {
+      host.show()
+      main.onMain = false
+      val capture =
+        async(start = CoroutineStart.UNDISPATCHED) { host.withHiddenForCapture { visibility() } }
+      main.drain()
+      runCurrent()
+      val captured = testScheduler.currentTime
+      assertFalse(capture.isCompleted)
+      advanceTimeBy(DEFAULT_RESTORE_AWAIT_MILLIS)
+      runCurrent()
+      assertEquals(captured + DEFAULT_RESTORE_AWAIT_MILLIS, testScheduler.currentTime)
+      assertEquals(PrototypeHiddenCapture("hidden", prototypeExcluded = true), capture.await())
+      // The queued restore still runs once main recovers, and the capture lock is free again.
+      assertEquals(View.INVISIBLE, manager.view!!.visibility)
+      main.drain()
+      assertEquals(View.VISIBLE, manager.view!!.visibility)
+    }
+
+  @Test
+  fun `a cancelled caller still waits out the restore within its bound`() = runTest {
+    host.show()
+    val started = CompletableDeferred<Unit>()
+    val job =
+      async(start = CoroutineStart.UNDISPATCHED) {
+        host.withHiddenForCapture {
+          started.complete(Unit)
+          awaitCancellation()
+        }
+      }
+    started.await()
+    main.onMain = false
+    job.cancel()
+    runCurrent()
+    // Cancelled, yet the reply is held for the restore rather than returned at once.
+    assertFalse(job.isCompleted)
+    assertEquals(1, main.pending.size)
+    main.drain()
+    runCurrent()
+    assertTrue(job.isCancelled)
+    assertEquals(View.VISIBLE, manager.view!!.visibility)
+  }
+
+  @Test
+  fun `a capture that finds no window does not queue a restore`() = runTest {
+    main.onMain = false
+    val capture =
+      async(start = CoroutineStart.UNDISPATCHED) { host.withHiddenForCapture { "pixels" } }
+    main.drain() // the hide finds no window
+    runCurrent()
+    assertEquals(PrototypeHiddenCapture("pixels", prototypeExcluded = true), capture.await())
+    assertEquals(0, main.pending.size)
   }
 
   @Test

@@ -237,6 +237,7 @@ internal class FakePrototypeHost : PrototypeHost {
   override suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long,
     maxHiddenMillis: Long,
+    restoreAwaitMillis: Long,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T> {
     calls += "hideForCapture"

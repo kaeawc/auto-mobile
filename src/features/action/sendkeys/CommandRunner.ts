@@ -220,6 +220,7 @@ export class CommandRunner {
       const result = await this.executeCommandResult(command, index, signal, {
         routing,
         verifyEnter: this.needsEnterReadBack(command, commands[index + 1], results),
+        afterSameCallCommit: isSuccessfulTextCommit(results.at(-1)),
       });
       this.checkBudgetCommandResult(result, signal);
       result.index = index;
@@ -263,7 +264,11 @@ export class CommandRunner {
     command: SendKeysCommand,
     index: number,
     signal: AbortSignal | undefined,
-    { routing, verifyEnter = false }: { routing: SendKeysRouting; verifyEnter?: boolean },
+    {
+      routing,
+      verifyEnter = false,
+      afterSameCallCommit = false,
+    }: { routing: SendKeysRouting; verifyEnter?: boolean; afterSameCallCommit?: boolean },
   ): Promise<SendKeysCommandResult> {
     try {
       routing.assertCurrent?.();
@@ -278,6 +283,7 @@ export class CommandRunner {
           onDispatch: routing.onDispatch,
           displayId: routing.displayId,
           display: routing.display,
+          afterSameCallCommit,
         });
       const result =
         verifyEnter && this.deps.executor.withEnterReadBack
@@ -306,11 +312,23 @@ export class CommandRunner {
       onDispatch,
       displayId,
       display,
-    }: { signal?: AbortSignal; onDispatch?: () => void; displayId?: number; display?: string } = {},
+      afterSameCallCommit,
+    }: {
+      signal?: AbortSignal;
+      onDispatch?: () => void;
+      displayId?: number;
+      display?: string;
+      afterSameCallCommit?: boolean;
+    } = {},
   ): Promise<SendKeysCommandResult> {
     switch (command.action) {
       case "type":
-        return this.deps.executor.type(command, signal, display);
+        return this.deps.executor.type(
+          command,
+          signal,
+          display,
+          afterSameCallCommit ? { afterSameCallCommit } : undefined,
+        );
       case "key":
         if (displayId !== undefined && !this.deps.isSemanticKey(command.key)) {
           this.deps.executor.resetCaretState?.();
@@ -345,4 +363,9 @@ export class CommandRunner {
         }));
     }
   }
+}
+
+/** A `type` command that delivered text, so the field it targeted had focus a moment ago. */
+function isSuccessfulTextCommit(result: SendKeysCommandResult | undefined): boolean {
+  return result?.action === "type" && result.success && (result.textLength ?? 0) > 0;
 }

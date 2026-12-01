@@ -2,7 +2,11 @@ import type { ObserveResult } from "../../../models";
 import type { HierarchyLayer } from "../../../models/HierarchyLayer";
 import { ActionableError } from "../../../models/ActionableError";
 import type { KeyEventPlan } from "../../../utils/android-cmdline-tools/asciiKeyEvents";
-import { hasFocusedTextInput } from "../ClearText";
+import {
+  getFocusedTextFieldIdentity,
+  hasFocusedTextInput,
+  hasTextFieldWithIdentity,
+} from "../ClearText";
 import { focusedImeFieldClass } from "../imeFailureDiagnostics";
 import { AUTO_MOBILE_IME_ID } from "../AndroidImeCatalog";
 import { getCapturedKeyboard } from "../../observe/output/elementProvenance";
@@ -10,7 +14,10 @@ import {
   NoFocusedEditableError,
   isPrintableAscii,
   segmentGraphemes,
+  type FocusHierarchyQuality,
+  type NoFocusEvidence,
 } from "./AndroidTypingConstants";
+import type { Timer } from "../../../utils/SystemTimer";
 import type {
   ResolvedSendKeysTypingMode,
   SendKeysObserver,
@@ -21,6 +28,23 @@ import type {
 type AndroidSendKeysTypingMode = Exclude<ResolvedSendKeysTypingMode, "xcuiTypeText">;
 
 const AUTO_MOBILE_IME_PACKAGE = AUTO_MOBILE_IME_ID.split("/")[0];
+
+/**
+ * How long the focus pre-check keeps re-reading after the previous command in the same call
+ * committed to a field: a composer that re-renders after a commit can drop focus briefly (#19496).
+ */
+export const FOCUS_RECHECK_WINDOW_MS = 500;
+/** The pause between focus re-reads inside {@link FOCUS_RECHECK_WINDOW_MS}. */
+export const FOCUS_RECHECK_INTERVAL_MS = 100;
+
+/** Per-command focus pre-check context from the sendKeys call. */
+export interface FocusReadOptions {
+  signal?: AbortSignal;
+  display?: string;
+  /** The previous command in this sendKeys call typed into a field successfully (#19496). */
+  afterSameCallCommit?: boolean;
+  onObservation?: (observation: ObserveResult, imeFallbackKeyboard: string | undefined) => void;
+}
 
 /**
  * The on-screen keyboard package when Auto cannot use the AutoMobile IME on this device: an
@@ -81,6 +105,7 @@ export interface PasswordRoutingDeps {
   supportsImePasswordCommit(): Promise<boolean>;
   getEventAllKeyEventPlan(grapheme: string): Promise<KeyEventPlan | null>;
   hasFocusedPasswordField(hierarchy: NonNullable<ObserveResult["viewHierarchy"]>): boolean;
+  timer: Pick<Timer, "now" | "sleep">;
 }
 
 /**
@@ -89,13 +114,15 @@ export interface PasswordRoutingDeps {
  * DefaultSendKeysCommandExecutor unchanged (#11840).
  */
 export class PasswordRouting {
+  /** The focused field the last passing pre-check saw; read only after a same-call commit. */
+  private lastFocusedField: string | undefined;
+
   constructor(private readonly deps: PasswordRoutingDeps) {}
 
   async resolveAutoPasswordMode(
     requestedMode: SendKeysTypingMode,
     operation: SendKeysOperation,
-    signal?: AbortSignal,
-    display?: string,
+    { signal, display, afterSameCallCommit }: FocusReadOptions = {},
   ): Promise<{
     mode: AndroidSendKeysTypingMode;
     focusedInputVerified: boolean;
@@ -114,15 +141,15 @@ export class PasswordRouting {
     }
     let focusedFieldClass: string | null = null;
     let imeFallbackKeyboard: string | undefined;
-    const password = await this.isFocusedAndroidPasswordField(
-      operation,
+    const password = await this.isFocusedAndroidPasswordField(operation, {
       signal,
       display,
-      (observation, fallbackKeyboard) => {
+      afterSameCallCommit,
+      onObservation: (observation, fallbackKeyboard) => {
         focusedFieldClass = focusedImeFieldClass(observation);
         imeFallbackKeyboard = fallbackKeyboard;
       },
-    );
+    });
     const focusedInputVerified = password !== undefined;
     if (imeFallbackKeyboard !== undefined) {
       return {
@@ -196,10 +223,50 @@ export class PasswordRouting {
 
   async isFocusedAndroidPasswordField(
     operation: SendKeysOperation,
-    signal?: AbortSignal,
-    display?: string,
-    onObservation?: (observation: ObserveResult, imeFallbackKeyboard: string | undefined) => void,
+    { signal, display, afterSameCallCommit, onObservation }: FocusReadOptions = {},
   ): Promise<boolean | undefined> {
+    // Only a same-call commit makes a transient focus drop plausible (#19496).
+    const previousField = afterSameCallCommit ? this.lastFocusedField : undefined;
+    this.lastFocusedField = undefined;
+    const startedAt = this.deps.timer.now();
+    for (let reads = 1; ; reads++) {
+      const read = await this.readFocus(signal, display, onObservation);
+      if (read.hierarchy && hasFocusedTextInput(read.hierarchy)) {
+        this.lastFocusedField = getFocusedTextFieldIdentity(read.hierarchy);
+        return this.deps.hasFocusedPasswordField(read.hierarchy);
+      }
+      // Auto insert already reads focus for password routing. Reject before dispatch
+      // rather than trusting an IME acknowledgement with no readable editable target,
+      // unless another keyboard shows that the accessibility path is the one to use.
+      if (
+        operation !== "insert" ||
+        this.deps.targetLayer() === "prototype" ||
+        read.imeFallbackKeyboard !== undefined
+      ) {
+        // Replace still dispatches; distinguish absent focus from a focused non-password field.
+        return undefined;
+      }
+      const recheckMs = this.deps.timer.now() - startedAt;
+      if (!afterSameCallCommit || recheckMs + FOCUS_RECHECK_INTERVAL_MS > FOCUS_RECHECK_WINDOW_MS) {
+        throw new NoFocusedEditableError(
+          noFocusEvidence(read.observation, { reads, recheckMs, previousField }),
+        );
+      }
+      await this.deps.timer.sleep(FOCUS_RECHECK_INTERVAL_MS);
+      signal?.throwIfAborted();
+    }
+  }
+
+  /** One fresh hierarchy read for the focus pre-check, with the fallback keyboard it implies. */
+  private async readFocus(
+    signal: AbortSignal | undefined,
+    display: string | undefined,
+    onObservation?: (observation: ObserveResult, imeFallbackKeyboard: string | undefined) => void,
+  ): Promise<{
+    observation: ObserveResult;
+    hierarchy: ObserveResult["viewHierarchy"];
+    imeFallbackKeyboard: string | undefined;
+  }> {
     const observation = await this.deps.observer.execute({
       signal,
       freshness: "fresh",
@@ -213,21 +280,47 @@ export class PasswordRouting {
             this.deps.isAndroidXr(observed, signal),
           );
     onObservation?.(observation, imeFallbackKeyboard);
-    const hierarchy = observation.viewHierarchy;
-    if (!hierarchy || !hasFocusedTextInput(hierarchy)) {
-      // Auto insert already reads focus for password routing. Reject before dispatch
-      // rather than trusting an IME acknowledgement with no readable editable target,
-      // unless another keyboard shows that the accessibility path is the one to use.
-      if (
-        operation === "insert" &&
-        this.deps.targetLayer() !== "prototype" &&
-        imeFallbackKeyboard === undefined
-      ) {
-        throw new NoFocusedEditableError();
-      }
-      // Replace still dispatches; distinguish absent focus from a focused non-password field.
-      return undefined;
-    }
-    return this.deps.hasFocusedPasswordField(hierarchy);
+    return { observation, hierarchy: observation.viewHierarchy, imeFallbackKeyboard };
   }
+}
+
+/**
+ * Whether the observation could be trusted to show focus: a missing hierarchy, or one the
+ * observer itself marked not fresh, cannot tell lost focus from an observation problem.
+ */
+export function focusHierarchyQuality(observation: ObserveResult): FocusHierarchyQuality {
+  if (!observation.viewHierarchy) {
+    const reason = observation.freshness?.unavailableReason;
+    return {
+      kind: "degraded",
+      reason: `no view hierarchy was returned${reason ? `: ${reason}` : ""}`,
+    };
+  }
+  const freshness = observation.freshness;
+  if (freshness?.isFresh === false) {
+    const detail = [freshness.category, freshness.warning].filter(Boolean).join(": ");
+    return { kind: "degraded", reason: detail || "the observation was not fresh" };
+  }
+  return { kind: "fresh" };
+}
+
+function noFocusEvidence(
+  observation: ObserveResult,
+  {
+    reads,
+    recheckMs,
+    previousField,
+  }: { reads: number; recheckMs: number; previousField: string | undefined },
+): NoFocusEvidence {
+  const hierarchy = observation.viewHierarchy;
+  return {
+    hierarchy: focusHierarchyQuality(observation),
+    reads,
+    recheckMs,
+    ...(previousField === undefined || !hierarchy
+      ? {}
+      : {
+          previousField: hasTextFieldWithIdentity(hierarchy, previousField) ? "present" : "missing",
+        }),
+  };
 }

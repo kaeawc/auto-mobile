@@ -762,18 +762,20 @@ describe("SendKeys", () => {
       timestampProvider: { now: async () => 0 },
     });
     const result = await sendKeys.execute([{ action: "type", text: "qq1", operation }]);
+    // The auto pre-check also says the hierarchy it read was fresh (#19496).
+    const freshNoFocusError = `${typeFocusedInputError} A fresh, complete view hierarchy showed no focused editable field.`;
     expect(result).toMatchObject({
       success: false,
       completedCommands: 0,
       failedIndex: 0,
-      error: typeFocusedInputError,
+      error: freshNoFocusError,
       errorCode: "NO_FOCUSED_EDITABLE",
       commands: [
         {
           index: 0,
           action: "type",
           success: false,
-          error: typeFocusedInputError,
+          error: freshNoFocusError,
           errorCode: "NO_FOCUSED_EDITABLE",
         },
       ],

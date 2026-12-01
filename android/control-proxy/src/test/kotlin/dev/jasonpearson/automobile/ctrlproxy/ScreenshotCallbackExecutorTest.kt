@@ -80,6 +80,31 @@ class ScreenshotCallbackExecutorTest {
   }
 
   @Test
+  fun aResultWhoseThreadQuitBetweenTheLockAndThePostStillClosesItsBuffer() {
+    lateinit var executor: ScreenshotCallbackExecutor
+    // close() lands after execute() took the thread but before it posted: the post is refused.
+    val racing =
+      object : CallbackThread {
+        override fun post(command: Runnable): Boolean {
+          executor.close()
+          return false
+        }
+
+        override fun quit() = Unit
+      }
+    executor = ScreenshotCallbackExecutor(startThread = { racing })
+    val delegate = RecordingCallback()
+    val result = screenshotResult()
+    val guarded = executor.guard(delegate)
+
+    // What the platform does when the screenshot arrives.
+    executor.execute { guarded.onSuccess(result) }
+
+    assertTrue(result.hardwareBuffer.isClosed)
+    assertEquals(0, delegate.successes.size)
+  }
+
+  @Test
   fun closeQuitsTheStartedThreadOnce() {
     val threads = FakeThreads()
     val executor = ScreenshotCallbackExecutor(startThread = threads::start)

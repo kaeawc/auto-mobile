@@ -37,7 +37,8 @@ private class HandlerCallbackThread(threadName: String) : CallbackThread {
  * The CtrlProxy IME runs in the same process and blocks the main thread on synchronous
  * `InputConnection` reads while it types, so callbacks queued on `mainExecutor` waited behind that
  * work (#19494). The thread starts on first use. After [close] nothing is posted: the capture's own
- * deadline fails it, and [guard] releases the hardware buffer of a result that still arrives.
+ * deadline fails it, and [guard] releases the hardware buffer of a result that still arrives. A
+ * command that cannot be posted runs on the caller for that purpose.
  */
 internal class ScreenshotCallbackExecutor(
   private val threadName: String = THREAD_NAME,
@@ -57,12 +58,12 @@ internal class ScreenshotCallbackExecutor(
       synchronized(lock) {
         if (closed) null else thread ?: startThread(threadName).also { thread = it }
       }
-    if (target == null) {
-      // Not posted. Run here so a [guard]ed callback sees the closed state and releases its buffer.
+    if (target == null || !target.post(command)) {
+      // Not posted: either closed before this call, or close() quit the thread between the lock and
+      // the post. Run it here so a [guard]ed callback sees the closed state and releases its
+      // buffer.
       Log.w(TAG, "Screenshot callback not posted: callback thread is closed")
       command.run()
-    } else if (!target.post(command)) {
-      Log.w(TAG, "Screenshot callback dropped: callback thread is quitting")
     }
   }
 

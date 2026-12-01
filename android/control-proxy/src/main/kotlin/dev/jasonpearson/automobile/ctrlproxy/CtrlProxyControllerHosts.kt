@@ -21,6 +21,7 @@ import dev.jasonpearson.automobile.ctrlproxy.ime.session.KeyboardProfileStore
 import dev.jasonpearson.automobile.ctrlproxy.ime.session.SharedPreferencesKeyboardProfileStore
 import dev.jasonpearson.automobile.ctrlproxy.models.TraversalOrderResult
 import dev.jasonpearson.automobile.ctrlproxy.models.ViewHierarchy
+import dev.jasonpearson.automobile.ctrlproxy.prototype.PrototypeIconCapture
 import dev.jasonpearson.automobile.protocol.ErrorResponse
 import dev.jasonpearson.automobile.protocol.GlobalActionResult
 import dev.jasonpearson.automobile.protocol.SetNetworkMockRulesResult
@@ -218,11 +219,15 @@ internal class CtrlProxyScreenshotHost(
   override fun takeScreenshot(displayId: Int, callback: TakeScreenshotCallback) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       // Not mainExecutor: the IME's blocking InputConnection reads starve the main thread (#19494).
-      service.takeScreenshot(displayId, callbackExecutor, callback)
+      service.takeScreenshot(displayId, callbackExecutor, callbackExecutor.guard(callback))
     }
   }
 
   override fun rotationProvenance() = service.rotationProvenance
+
+  override suspend fun <T> atRest(capture: suspend () -> T): T = PrototypeIconCapture.atRest {
+    capture()
+  }
 }
 
 /** Wires [InteractionEventController] to the WebSocket and the last window class. */

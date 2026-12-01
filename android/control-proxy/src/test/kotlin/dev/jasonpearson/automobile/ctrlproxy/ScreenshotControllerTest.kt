@@ -11,6 +11,8 @@ import android.view.Display
 import android.view.WindowManager
 import dev.jasonpearson.automobile.ctrlproxy.models.ScreenDimensions
 import dev.jasonpearson.automobile.ctrlproxy.perf.TimeProvider
+import dev.jasonpearson.automobile.ctrlproxy.prototype.PrototypeFrameWaiter
+import dev.jasonpearson.automobile.ctrlproxy.prototype.PrototypeIconCapture
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -19,14 +21,14 @@ import io.mockk.verify
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -59,9 +61,25 @@ class ScreenshotControllerTest {
     }
   }
 
+  /** Stands in for the main thread: counts the frames waited on and can stall them forever. */
+  private class FakeFrames : PrototypeFrameWaiter {
+    var framesWaited = 0
+    var stalled = false
+
+    override suspend fun awaitFrames(count: Int) {
+      framesWaited += count
+      if (stalled) awaitCancellation()
+    }
+  }
+
   private class FakeHost(val provenance: RotationProvenanceTracker) : ScreenshotController.Host {
     val requestedDisplays = mutableListOf<Int>()
+    val frames = FakeFrames()
     var behavior: (TakeScreenshotCallback) -> Unit = {}
+
+    // The production gate, with the main thread replaced by [frames].
+    override suspend fun <T> atRest(capture: suspend () -> T): T =
+      PrototypeIconCapture.atRest(frames, capture)
 
     override fun takeScreenshot(displayId: Int, callback: TakeScreenshotCallback) {
       requestedDisplays += displayId
@@ -227,17 +245,108 @@ class ScreenshotControllerTest {
 
   @Test
   fun lostCallbackDoesNotBlockTheNextSerializedCapture() = runTest {
-    // Mirrors PrototypeIconCapture.atRest: one lost callback must not hold the lock forever.
     val controller = virtualTimeController()
-    val atRest = Mutex()
-    var calls = 0
-    host.behavior = { callback -> if (calls++ > 0) callback.onSuccess(screenshotResult()) }
+    withPrototypeLoop {
+      var calls = 0
+      host.behavior = { callback -> if (calls++ > 0) callback.onSuccess(screenshotResult()) }
 
-    val first = async { atRest.withLock { controller.takeScreenshotAsync(0) } }
-    val second = async { atRest.withLock { controller.takeScreenshotAsync(0) } }
+      val first = async { controller.takeScreenshotAsync(0) }
+      testScheduler.advanceTimeBy(1_000)
+      // Queued behind the lost callback, with 1.5 s of its own deadline left once the lock frees.
+      val second = async { controller.takeScreenshotAsync(0) }
 
-    assertEquals(ScreenshotCaptureOutcome.Failure(null), first.await())
+      assertEquals(ScreenshotCaptureOutcome.Failure(null), first.await())
+      assertTrue(second.await() is ScreenshotCaptureOutcome.Success)
+      assertFalse(PrototypeIconCapture.held.value)
+    }
+  }
+
+  @Test
+  fun waitingForTheLockCountsTowardTheDeadline() = runTest {
+    val controller = virtualTimeController()
+    withPrototypeLoop {
+      val callbacks = mutableListOf<TakeScreenshotCallback>()
+      host.behavior = { callbacks += it }
+
+      val first = async { controller.takeScreenshotAsync(0) }
+      testScheduler.advanceTimeBy(1_000)
+      // The second capture starts 1 s in and queues behind the first.
+      val second = async { controller.takeScreenshotAsync(0) }
+      testScheduler.advanceTimeBy(1_000)
+      callbacks.single().onSuccess(screenshotResult())
+      assertTrue(first.await() is ScreenshotCaptureOutcome.Success)
+
+      // It got the lock at 2 s with 1.5 s left and its callback never comes.
+      assertEquals(ScreenshotCaptureOutcome.Failure(null), second.await())
+      assertEquals(1_000 + ScreenshotController.CAPTURE_TIMEOUT_MS, currentTime)
+      assertEquals(2, callbacks.size)
+    }
+  }
+
+  @Test
+  fun aLostCallbackHoldsTheLockOnlyUntilItsOwnDeadline() = runTest {
+    val controller = virtualTimeController()
+    withPrototypeLoop {
+      host.behavior = {}
+      val first = async { controller.takeScreenshotAsync(0) }
+      testScheduler.advanceTimeBy(1_000)
+      val second = async { controller.takeScreenshotAsync(0) }
+
+      assertEquals(ScreenshotCaptureOutcome.Failure(null), first.await())
+      assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, currentTime)
+      // The second got the lock when the first gave up and failed at its own deadline.
+      assertEquals(ScreenshotCaptureOutcome.Failure(null), second.await())
+      assertEquals(1_000 + ScreenshotController.CAPTURE_TIMEOUT_MS, currentTime)
+      assertEquals(2, host.requestedDisplays.size)
+    }
+  }
+
+  @Test
+  fun aFrameWaitStalledOnAStarvedMainThreadTimesOutAndReleasesTheLock() = runTest {
+    val controller = virtualTimeController()
+    withPrototypeLoop {
+      host.frames.stalled = true
+      host.behavior = { it.onSuccess(screenshotResult()) }
+
+      val stalled = controller.takeScreenshotAsync(0)
+
+      assertEquals(ScreenshotCaptureOutcome.Failure(null), stalled)
+      assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, currentTime)
+      assertTrue(host.requestedDisplays.isEmpty())
+      assertFalse(PrototypeIconCapture.held.value)
+
+      // The lock was released: the next capture goes through.
+      host.frames.stalled = false
+      assertTrue(controller.takeScreenshotAsync(0) is ScreenshotCaptureOutcome.Success)
+    }
+  }
+
+  @Test
+  fun withoutPrototypeLoopsACaptureNeverTouchesTheMainThreadOrTheLock() = runTest {
+    val controller = virtualTimeController()
+    val callbacks = mutableListOf<TakeScreenshotCallback>()
+    host.behavior = { callbacks += it }
+
+    val first = async { controller.takeScreenshotAsync(0) }
+    val second = async { controller.takeScreenshotAsync(0) }
+    testScheduler.runCurrent()
+
+    // Both reached the platform while the first was still pending: nothing serialized them.
+    assertEquals(2, callbacks.size)
+    callbacks.forEach { it.onSuccess(screenshotResult()) }
+    assertTrue(first.await() is ScreenshotCaptureOutcome.Success)
     assertTrue(second.await() is ScreenshotCaptureOutcome.Success)
+    assertEquals(0, host.frames.framesWaited)
+  }
+
+  private suspend fun withPrototypeLoop(block: suspend () -> Unit) {
+    val owner = Any()
+    PrototypeIconCapture.registerLoop(owner)
+    try {
+      block()
+    } finally {
+      PrototypeIconCapture.releaseLoop(owner)
+    }
   }
 
   @Test

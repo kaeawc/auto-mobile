@@ -191,6 +191,12 @@ export const observationSummarySchema = z
       .describe(
         "Re-observations the hierarchy-stability gate took (issue #9591). Two are needed to settle; fewer at the budget means reads were too slow to compare.",
       ),
+    captureMs: z
+      .number()
+      .optional()
+      .describe(
+        "Milliseconds spent capturing this observation's screenshot after the gate settled; `settleMs` excludes it (issue #19495). Present only when that capture ran. A large value with a small `settleMs` means a slow screenshot, not a slow screen. The capture is bounded; on timeout the screenshot is omitted and `freshness.warning` says so.",
+      ),
     unsettledBy: unsettledBySchema,
     accessibilityAuditSkipped: z
       .literal("settled_capture_adopted")
@@ -427,6 +433,12 @@ export const observeDiffSchema = z
       .optional()
       .describe(
         "Same name/meaning as a full observation's `settlePolls` (issue #9591), copied from the post-action observation.",
+      ),
+    captureMs: z
+      .number()
+      .optional()
+      .describe(
+        "Same name/meaning as a full observation's `captureMs` (issue #19495), copied from the post-action observation.",
       ),
     unsettledBy: unsettledBySchema,
     accessibilityAuditSkipped: z

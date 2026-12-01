@@ -584,6 +584,13 @@ export type ObserveResult = {
   settlePolls?: number;
 
   /**
+   * Milliseconds spent capturing the adopted observation's screenshot, which `settleMs` excludes
+   * (#19495). Present only when that capture ran; a slow value with a small `settleMs` means a slow
+   * screenshot, not a slow screen.
+   */
+  captureMs?: number;
+
+  /**
    * With `settled: false` after a stability check ran: up to three nodes that changed between
    * the last two differing reads (#19123), so a client can tell app content from chrome.
    */

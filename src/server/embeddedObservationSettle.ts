@@ -33,6 +33,7 @@ import {
   embeddedObservationSettleTickExtensionMs,
 } from "./embeddedObservationSettleBudget";
 import { stampScreenshotHierarchyLag } from "./screenshotHierarchyLag";
+import { ANDROID_CTRLPROXY_CAPTURE_TIMEOUT_MS } from "../features/observe/TakeScreenshot";
 
 export {
   EMBEDDED_OBSERVATION_SETTLE_MAX_TIMEOUT_MS,
@@ -53,6 +54,19 @@ export {
  * a read that never yields to the event loop.
  */
 export const EMBEDDED_OBSERVATION_SETTLE_FENCE_MARGIN_MS = 1000;
+
+/**
+ * Deadline for the adopted observation's screenshot capture, from the moment it is
+ * requested, so time spent queued behind another capture counts (#19495). One Android
+ * capture is bounded by the CtrlProxy attempt ({@link ANDROID_CTRLPROXY_CAPTURE_TIMEOUT_MS})
+ * plus the ADB fallback that follows it, for which the fence margin leaves room.
+ */
+export const EMBEDDED_OBSERVATION_CAPTURE_TIMEOUT_MS =
+  ANDROID_CTRLPROXY_CAPTURE_TIMEOUT_MS + EMBEDDED_OBSERVATION_SETTLE_FENCE_MARGIN_MS;
+
+/** Why an adopted observation has no fresh screenshot after its capture timed out. */
+export const EMBEDDED_OBSERVATION_CAPTURE_TIMEOUT_WARNING =
+  "Screenshot capture for the settled observation timed out; the screenshot is omitted";
 
 /** Poll interval for the gate, matching the shared settle/scroll-idle cadence. */
 export const EMBEDDED_OBSERVATION_SETTLE_POLL_MS = 150;
@@ -89,6 +103,11 @@ export interface EmbeddedObservationSettleOutcome {
   settleMs?: number;
   /** Re-observations the gate took; absent when it did not run or a read threw. */
   settlePolls?: number;
+  /**
+   * Time spent capturing the adopted observation's screenshot, on the injected timer; kept out of
+   * `settleMs` so a slow screenshot is not read as a slow settle (#19495). Absent when no capture ran.
+   */
+  captureMs?: number;
   /** Adopted unsettled capture only: what was still changing between reads (#19123). */
   unsettledBy?: UnsettledNode[];
 }
@@ -174,12 +193,15 @@ export async function settleEmbeddedObservation(
         settlePolls: result.polls,
       });
     }
-    await captureAdoptedObservation(input, result.observation);
+    // Read before the capture: `settleMs` is polling only (#19495).
+    const settleMs = elapsed();
+    const captureMs = await captureAdoptedObservation(input, result.observation, timer);
     return adoptedObservationOutcome(input, {
       observation: result.observation,
       settled: result.settled,
-      settleMs: elapsed(),
+      settleMs,
       settlePolls: result.polls,
+      ...(captureMs === undefined ? {} : { captureMs }),
       ...(!result.settled && result.unsettledBy ? { unsettledBy: result.unsettledBy } : {}),
     });
   } catch (error) {
@@ -311,33 +333,88 @@ function createSettleFence(
   return { signal: controller.signal, dispose: () => timer.clearTimeout(handle) };
 }
 
+/** Thrown into the race when the capture deadline expires; never escapes {@link captureAdoptedObservation}. */
+class AdoptedCaptureTimeoutError extends Error {}
+
+/**
+ * Capture the adopted observation's screenshot under a deadline that starts now, so a capture
+ * queued behind a stalled one cannot add that wait to the action (#19495). On expiry the
+ * observation keeps its hierarchy without a screenshot and carries a warning; this never throws
+ * for a timeout. Returns the capture's duration, or `undefined` when no capture was due.
+ */
 async function captureAdoptedObservation(
   input: EmbeddedObservationSettleInput,
   observation: ObserveResult,
-): Promise<void> {
-  if (hasPendingTerminalScreenshot(input.observation)) {
-    await finalizePendingTerminalScreenshot(
-      input.observation,
-      observation,
-      input.settleObserve.captureScreenshot?.bind(input.settleObserve),
-      input.signal,
-    );
-  } else if (input.observation.screenshotCaptureAttempted === true) {
-    // Screenshot policy already ran on the action. Its pixels cannot describe
-    // this later tree: capture once under the adopted id, never on a poll.
-    // Like other terminal evidence, capture uses caller cancellation rather
-    // than the settle deadline, which bounds only hierarchy polling.
-    await captureChosenTerminalScreenshot(
-      observation,
-      async (chosen, signal) => {
-        if (!input.settleObserve.captureScreenshot) {
-          throw new Error("Terminal screenshot capture unavailable");
-        }
-        await input.settleObserve.captureScreenshot(chosen, signal);
-      },
-      input.signal,
-    );
+  timer: Timer,
+): Promise<number | undefined> {
+  const pending = hasPendingTerminalScreenshot(input.observation);
+  if (!pending && input.observation.screenshotCaptureAttempted !== true) {
+    return undefined;
   }
+  const startedAt = timer.now();
+  const expired = new AbortController();
+  const capture = async (chosen: ObserveResult, signal?: AbortSignal): Promise<void> => {
+    if (!input.settleObserve.captureScreenshot) {
+      throw new Error("Terminal screenshot capture unavailable");
+    }
+    expired.signal.throwIfAborted();
+    await input.settleObserve.captureScreenshot(
+      chosen,
+      combineAbortSignals(signal, expired.signal),
+    );
+    // A capture that outlived the deadline must not publish pixels the response already left out.
+    expired.signal.throwIfAborted();
+  };
+  try {
+    await raceWithDeadline(
+      async (): Promise<void> => {
+        if (pending) {
+          await finalizePendingTerminalScreenshot(
+            input.observation,
+            observation,
+            capture,
+            input.signal,
+          );
+          return;
+        }
+        // Screenshot policy already ran on the action. Its pixels cannot describe
+        // this later tree: capture once under the adopted id, never on a poll.
+        await captureChosenTerminalScreenshot(observation, capture, input.signal);
+      },
+      {
+        timer,
+        timeoutMs: EMBEDDED_OBSERVATION_CAPTURE_TIMEOUT_MS,
+        signal: input.signal,
+        label: "Adopted observation screenshot capture",
+        timeoutError: () => new AdoptedCaptureTimeoutError(),
+        onTimeout: () =>
+          expired.abort(new DOMException("The operation timed out.", "TimeoutError")),
+      },
+    );
+  } catch (error) {
+    if (error instanceof AdoptedCaptureTimeoutError) {
+      logger.warn(
+        `[EmbeddedObservationSettle] adopted screenshot capture exceeded ${EMBEDDED_OBSERVATION_CAPTURE_TIMEOUT_MS}ms; returning the settled observation without it`,
+      );
+      markCaptureTimedOut(observation);
+    } else if (!input.signal?.aborted) {
+      throw error;
+    }
+  }
+  return timer.now() - startedAt;
+}
+
+/** The capture left no pixels: drop what it half-wrote and say why in the freshness warning. */
+function markCaptureTimedOut(observation: ObserveResult): void {
+  const { isFresh = true, warning } = observation.freshness ?? {};
+  if (warning?.includes(EMBEDDED_OBSERVATION_CAPTURE_TIMEOUT_WARNING)) {
+    return;
+  }
+  observation.freshness = {
+    ...observation.freshness,
+    isFresh,
+    warning: [warning, EMBEDDED_OBSERVATION_CAPTURE_TIMEOUT_WARNING].filter(Boolean).join("; "),
+  };
 }
 
 function adoptedObservationOutcome(
@@ -742,9 +819,10 @@ async function settleEmbeddedObservationResponse(
 /** Gate timing for the wire, omitting fields the gate did not measure. */
 function settleTiming(
   outcome: EmbeddedObservationSettleOutcome,
-): Pick<ObserveResult, "settleMs" | "settlePolls"> {
+): Pick<ObserveResult, "settleMs" | "settlePolls" | "captureMs"> {
   return {
     ...(outcome.settleMs === undefined ? {} : { settleMs: outcome.settleMs }),
     ...(outcome.settlePolls === undefined ? {} : { settlePolls: outcome.settlePolls }),
+    ...(outcome.captureMs === undefined ? {} : { captureMs: outcome.captureMs }),
   };
 }

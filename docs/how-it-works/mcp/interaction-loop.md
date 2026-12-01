@@ -187,7 +187,14 @@ settle read that fails or is cancelled returns the action's own capture with
 `settled: false` and `settleMs` but no `settlePolls`. Both fields are absent when
 the action was never gated.
 
-In diff mode (`--actions-diff-observe`) `settled`, `settleMs` and `settlePolls`
+`settleMs` covers polling only. The screenshot of the adopted observation is captured
+afterwards and reported as `captureMs`, so a large `captureMs` with a small `settleMs`
+is a slow screenshot, not a slow screen. That capture has its own deadline, counted from
+the moment it is requested (so time queued behind another capture counts): the
+CtrlProxy capture timeout plus the settle fence margin. On expiry the settled observation
+is returned without a screenshot and `freshness.warning` says the capture timed out.
+
+In diff mode (`--actions-diff-observe`) `settled`, `settleMs`, `settlePolls` and `captureMs`
 ride on the diff alongside `activeWindow` and `freshness`, so one accessor works
 in both modes. A diff with no node, display or field change, projected or not,
 carries `unchanged: true` when its `skeleton`, `context` and `keyboard` equal the

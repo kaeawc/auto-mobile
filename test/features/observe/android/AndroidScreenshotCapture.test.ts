@@ -97,7 +97,9 @@ describe("AndroidScreenshotCapture", () => {
 
   test("a success between timeouts resets the count after an earlier success", async () => {
     const { capture } = harness({ replies: [CAPTURED, TIMED_OUT, TIMED_OUT, CAPTURED] });
-    for (let i = 0; i < 4; i++) await capture.captureForObservationStream();
+    for (let i = 0; i < 4; i++) {
+      await capture.captureForObservationStream();
+    }
     for (let i = 1; i < A11Y_SCREENSHOT_MAX_FAILURES; i++) {
       await capture.captureForObservationStream();
     }

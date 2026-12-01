@@ -23,15 +23,13 @@ behind one stalled capture (`queueAfterPending`) stacked their waits until an ac
 
 ## Decision
 
-`settleMs` is read before the capture. The capture's duration is a new optional `captureMs` that
-rides the same path as `settleMs` and `settlePolls`. The capture runs under a deadline of the
-CtrlProxy capture timeout plus the settle fence margin, started when the capture is requested, so
-time queued behind another capture counts. On expiry the settled observation is returned without a
-screenshot and with a `freshness.warning`; the abandoned capture is told to stop and its late pixels
-are discarded.
+Read `settleMs` before the capture, and report the capture's duration as a new optional `captureMs`
+that rides the same path as `settleMs` and `settlePolls`. Run the capture under a deadline of the
+CtrlProxy capture timeout plus the settle fence margin. The deadline starts when the capture is
+requested, so queue time counts. On expiry, return the settled observation without a screenshot and
+with a `freshness.warning`, tell the abandoned capture to stop and discard its late pixels.
 
 ## Consequences
 
-The deadline sits in the host settle gate, not in the screenshot queue, so queueing is unchanged for
-other callers. A stalled capture still holds its place in the per-device queue until the device-side
-fix for #19494 lands.
+The host settle gate owns the deadline, so queueing is unchanged for other callers. Until the
+device-side fix for #19494 lands, a stalled capture keeps its place in the per-device queue.

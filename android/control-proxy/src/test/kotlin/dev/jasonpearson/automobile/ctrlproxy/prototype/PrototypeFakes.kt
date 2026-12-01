@@ -7,6 +7,7 @@ import android.view.WindowManager
 import dev.jasonpearson.automobile.protocol.PrototypeAppearanceMode
 import dev.jasonpearson.automobile.protocol.PrototypeAppearanceSource
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** A device whose light or dark setting and palette the test flips. */
@@ -228,6 +229,11 @@ internal class FakePrototypeHost : PrototypeHost {
   var captureHidden = false
   var captureExcluded = true
 
+  /**
+   * Virtual time this host spends hiding (its lock wait, hide and frame wait) before the capture.
+   */
+  var captureHideMillis = 0L
+
   override suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long,
     maxHiddenMillis: Long,
@@ -236,6 +242,7 @@ internal class FakePrototypeHost : PrototypeHost {
     calls += "hideForCapture"
     captureHidden = true
     try {
+      delay(captureHideMillis)
       return PrototypeHiddenCapture(block(), prototypeExcluded = captureExcluded)
     } finally {
       captureHidden = false

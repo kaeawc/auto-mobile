@@ -59,16 +59,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The window blur radius a request asks for; only a real-blur plan has one. */
@@ -115,6 +114,10 @@ private const val ESCAPE_PILL_TOP_PADDING_DP = 8
  * the capture; false when the hide could not be confirmed in time (the capture still ran).
  */
 data class PrototypeHiddenCapture<T>(val value: T, val prototypeExcluded: Boolean)
+
+/** A hidden capture did not finish within its deadline; the windows were restored all the same. */
+class PrototypeCaptureTimeoutException(deadlineMillis: Long) :
+  IllegalStateException("Hidden capture did not finish within ${deadlineMillis}ms")
 
 /**
  * Opacity is an integer percentage; invalid values throw IllegalArgumentException. Windows with
@@ -253,11 +256,15 @@ interface PrototypeHost : PrototypeHostLifecycle, PrototypeClipboardHost {
 
   /**
    * Hides the window for one capture (#9305): makes it invisible, waits up to [frameTimeoutMillis]
-   * for the frames that confirm it is gone, runs [block], then restores visibility in a
-   * NonCancellable finally, also when [block] throws or the caller is cancelled. [block] may keep
-   * the window hidden for at most [maxHiddenMillis]; past that it is cancelled, the window is
-   * restored and IllegalStateException is thrown. Captures are serialized; without a window,
-   * [block] runs as is.
+   * for the frames that confirm it is gone, runs [block], then restores visibility, also when
+   * [block] throws or the caller is cancelled (a timeout included). [block] may keep the window
+   * hidden for at most [maxHiddenMillis]; past that it is cancelled, the window is restored and
+   * IllegalStateException is thrown. Captures are serialized; without a window, [block] runs as is.
+   *
+   * Every wait is cancellable, so a caller's deadline releases the capture lock even while the main
+   * thread is starved. The hide and the restore are posts to main that cannot be recalled: a hide
+   * the caller gave up on is skipped, and the restore is queued behind any hide that did run, so
+   * the window is never left hidden. The restore is not awaited.
    */
   suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long = DEFAULT_HIDE_FRAME_TIMEOUT_MILLIS,
@@ -1001,16 +1008,32 @@ class DefaultPrototypeHost(
     maxHiddenMillis: Long,
     block: suspend () -> T,
   ): PrototypeHiddenCapture<T> = captureMutex.withLock {
-    val hidden = withContext(NonCancellable) { mainThread.onMain(::hideForCaptureOnMain) }
-    if (hidden == null) return@withLock PrototypeHiddenCapture(block(), prototypeExcluded = true)
+    val hide = CaptureHide()
     try {
+      // The hide is a post to main that a caller cannot recall, so a starved main thread must not
+      // hold this call: the wait is cancellable and `hide.abandoned` turns a late hide into a
+      // no-op.
+      val hidden = mainThread.onMainCancellable(hide::hideOnMain)
+      if (hidden == null) return@withLock PrototypeHiddenCapture(block(), prototypeExcluded = true)
       val confirmed =
         withTimeoutOrNull(frameTimeoutMillis) { frames.awaitFrames(HIDE_CONFIRM_FRAMES) } != null
       if (!confirmed) Log.w(TAG, "Prototype hide unconfirmed after ${frameTimeoutMillis}ms")
       PrototypeHiddenCapture(captureWhileHidden(maxHiddenMillis, block), confirmed)
     } finally {
-      withContext(NonCancellable) { restoreAfterCapture(hidden) }
+      // Never suspends: on timeout, error or cancel the lock is freed at once. The restore is
+      // queued behind any hide still waiting on main, so the prototype is never left hidden.
+      hide.abandoned = true
+      mainThread.runOnMain { restoreAfterCapture(hide.view) }
     }
+  }
+
+  /** One hide-for-capture: [view] is set on main by [hideOnMain], and read there by the restore. */
+  private inner class CaptureHide {
+    /** Set by the caller once it stops waiting, before the restore is queued behind the hide. */
+    @Volatile var abandoned = false
+    var view: View? = null
+
+    fun hideOnMain(): View? = if (abandoned) null else hideForCaptureOnMain().also { view = it }
   }
 
   /** The view hidden for a capture, or null when no window is showing. */
@@ -1020,15 +1043,15 @@ class DefaultPrototypeHost(
     return current.surfaceView.also { it.visibility = View.INVISIBLE }
   }
 
-  private suspend fun <T> captureWhileHidden(maxHiddenMillis: Long, block: suspend () -> T): T =
-    try {
-      withTimeout(maxHiddenMillis) { block() }
-    } catch (error: TimeoutCancellationException) {
-      throw IllegalStateException(
-        "Capture kept the prototype hidden over ${maxHiddenMillis}ms",
-        error,
-      )
-    }
+  private suspend fun <T> captureWhileHidden(maxHiddenMillis: Long, block: suspend () -> T): T {
+    // The wrapper tells this bound's expiry from a null result, and from a caller's own deadline,
+    // which must keep propagating as its cancellation.
+    val captured = withTimeoutOrNull(maxHiddenMillis) { HiddenResult(block()) }
+    return checkNotNull(captured) { "Capture kept the prototype hidden over ${maxHiddenMillis}ms" }
+      .value
+  }
+
+  private class HiddenResult<T>(val value: T)
 
   /**
    * Restores the hidden view itself: an in-place update kept it, and a window that replaced or
@@ -1037,14 +1060,13 @@ class DefaultPrototypeHost(
    * front, #10261): a window still attached then is removed as relayout would, and the controller's
    * own restore path shows it again once unblocked.
    */
-  private suspend fun restoreAfterCapture(view: View) {
+  private fun restoreAfterCapture(view: View?) {
+    if (view == null) return
     try {
-      mainThread.onMain {
-        if (!isBlocked() && window?.request?.isSuspended?.invoke() != true) {
-          view.visibility = View.VISIBLE
-          if (window?.surfaceView === view) window?.owner?.resume()
-        } else if (window?.surfaceView === view) dismissOnMain()
-      }
+      if (!isBlocked() && window?.request?.isSuspended?.invoke() != true) {
+        view.visibility = View.VISIBLE
+        if (window?.surfaceView === view) window?.owner?.resume()
+      } else if (window?.surfaceView === view) dismissOnMain()
     } catch (error: Exception) {
       Log.e(TAG, "Failed to restore prototype after capture", error)
     }
@@ -1076,6 +1098,29 @@ class DefaultPrototypeHost(
   companion object {
     private const val TAG = "PrototypeHost"
   }
+}
+
+/**
+ * Like [onMain] but the caller's wait is cancellable. A post already queued still runs, so [work]
+ * must be safe to run after its caller stopped waiting.
+ */
+private suspend fun <T> PrototypeMainThread.onMainCancellable(work: () -> T): T {
+  if (isMainThread()) return work()
+  return suspendCancellableCoroutine { continuation ->
+    val accepted = post {
+      val result = runCatching { work() }
+      result.exceptionOrNull()?.let {
+        Log.e("PrototypeHost", "Posted prototype operation failed", it)
+      }
+      continuation.resumeWith(result)
+    }
+    check(accepted) { "Main queue refused prototype operation" }
+  }
+}
+
+/** Runs [work] inline on main, otherwise queues it without waiting for it. */
+private fun PrototypeMainThread.runOnMain(work: () -> Unit) {
+  if (isMainThread()) work() else if (!post(work)) Log.e("PrototypeHost", "Main queue refused work")
 }
 
 /** Places a floating window's top-start corner at [origin], in screen px. */

@@ -1385,7 +1385,7 @@ class CtrlProxy : AccessibilityService() {
     targetDisplayId: Int,
   ): PrototypeHiddenCapture<ScreenshotCaptureOutcome> =
     if (::prototypeController.isInitialized)
-      prototypeController.withHiddenForCapture {
+      prototypeController.captureHiddenOrFail {
         screenshotController.takeScreenshotAsync(targetDisplayId)
       }
     else

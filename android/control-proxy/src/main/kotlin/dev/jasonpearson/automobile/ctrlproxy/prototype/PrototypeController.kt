@@ -2,6 +2,7 @@ package dev.jasonpearson.automobile.ctrlproxy.prototype
 
 import android.util.Log
 import android.view.Display
+import dev.jasonpearson.automobile.ctrlproxy.ScreenshotController
 import dev.jasonpearson.automobile.protocol.PrototypeAppearance
 import dev.jasonpearson.automobile.protocol.PrototypeAppearanceOverride
 import dev.jasonpearson.automobile.protocol.PrototypeDataResolver
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -306,9 +308,14 @@ class PrototypeController(
    * capture must not wait behind a show, and the host serializes captures and restores on its own.
    * A suspended prototype (its app is not in front, #10261) has no window: the capture treats it as
    * not showing and never touches the host, so it cannot re-show it. The host's restore also goes
-   * through isBlocked, covering a suspension or lock that lands mid-capture.
+   * through isBlocked, covering a suspension or lock that lands mid-capture. Everything, from the
+   * lock waits to [block], must finish within [deadlineMillis], else
+   * [PrototypeCaptureTimeoutException] (the windows are restored all the same).
    */
-  suspend fun <T> withHiddenForCapture(block: suspend () -> T): PrototypeHiddenCapture<T> {
+  suspend fun <T> withHiddenForCapture(
+    deadlineMillis: Long = ScreenshotController.CAPTURE_TIMEOUT_MS,
+    block: suspend () -> T,
+  ): PrototypeHiddenCapture<T> {
     // Copy-on-write snapshots never wait behind show. Only an entirely suspended set can skip
     // the hosts: a device-persistent surface may still be visible beside a suspended session.
     val snapshot = surfaces.values.toList()
@@ -323,7 +330,10 @@ class PrototypeController(
         outer.prototypeExcluded && outer.value.prototypeExcluded,
       )
     }
-    return capture(0)
+    // One deadline over every host's capture-lock wait, hide, frame wait and [block], so stacked
+    // surfaces share it. Cancellation unwinds each host, which restores its window.
+    return withTimeoutOrNull(deadlineMillis) { capture(0) }
+      ?: throw PrototypeCaptureTimeoutException(deadlineMillis)
   }
 
   private val mutex = Mutex()

@@ -4,13 +4,19 @@ import android.view.View
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.findViewTreeLifecycleOwner
+import dev.jasonpearson.automobile.ctrlproxy.ScreenshotController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,9 +33,11 @@ private class FakePrototypeFrameWaiter(private val history: MutableList<String>)
   PrototypeFrameWaiter {
   var gate: CompletableDeferred<Unit>? = null
   var never = false
+  var delayMillis = 0L
 
   override suspend fun awaitFrames(count: Int) {
     history += "frames:$count"
+    delay(delayMillis)
     gate?.await()
     if (never) awaitCancellation()
   }
@@ -215,5 +223,97 @@ class PrototypeHideForCaptureTest {
     assertEquals(PrototypeHiddenCapture("pixels", prototypeExcluded = true), capture)
     assertTrue(history.none { it.startsWith("frames") })
     assertFalse(host.isShowing)
+  }
+
+  /** The deadline the controller puts over the whole call; the host itself must honour it. */
+  private suspend fun <T> withinDeadline(block: suspend () -> T): T? =
+    withTimeoutOrNull(ScreenshotController.CAPTURE_TIMEOUT_MS) { block() }
+
+  @Test
+  fun `a starved main thread during the hide times out within the deadline and never hides`() =
+    runTest {
+      host.show()
+      main.onMain = false // every post to main queues and nothing runs it
+      var captured = false
+      val capture = withinDeadline { host.withHiddenForCapture { captured = true } }
+      assertEquals(null, capture)
+      assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
+      assertFalse(captured)
+      // The thread recovers: the abandoned hide is skipped and the restore finds nothing to undo.
+      main.drain()
+      assertEquals(View.VISIBLE, manager.view!!.visibility)
+      assertTrue(history.none { it.startsWith("frames") })
+    }
+
+  @Test
+  fun `a timeout with the main thread starved after the hide still restores visibility`() =
+    runTest {
+      host.show()
+      frames.delayMillis = 100
+      val capture = async {
+        withinDeadline { host.withHiddenForCapture { awaitCancellation() } }
+      }
+      runCurrent()
+      assertEquals(View.INVISIBLE, manager.view!!.visibility)
+      main.onMain = false // the main thread stalls while the capture is hidden
+      advanceTimeBy(ScreenshotController.CAPTURE_TIMEOUT_MS)
+      assertEquals(null, capture.await())
+      // The restore is queued, not awaited: the call returned at its deadline.
+      assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
+      assertEquals(View.INVISIBLE, manager.view!!.visibility)
+      main.drain()
+      assertEquals(View.VISIBLE, manager.view!!.visibility)
+    }
+
+  @Test
+  fun `a stalled hide does not hold the next hidden capture past its own deadline`() = runTest {
+    host.show()
+    main.onMain = false
+    assertEquals(null, withinDeadline { host.withHiddenForCapture { "first" } })
+    val firstEnd = testScheduler.currentTime
+    // The lock was released: the next call gets its own full deadline rather than waiting on it.
+    assertEquals(null, withinDeadline { host.withHiddenForCapture { "second" } })
+    assertEquals(firstEnd + ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
+    main.drain()
+    assertEquals(View.VISIBLE, manager.view!!.visibility)
+    main.onMain = true
+    assertEquals(
+      PrototypeHiddenCapture("hidden", prototypeExcluded = true),
+      host.withHiddenForCapture { visibility() },
+    )
+    assertEquals(View.VISIBLE, manager.view!!.visibility)
+  }
+
+  @Test
+  fun `the capture lock wait counts toward the deadline`() = runTest {
+    host.show()
+    val holder = launch { host.withHiddenForCapture { delay(2_000) } }
+    runCurrent()
+    // 2000 ms behind the holder + 600 ms of capture is over 2500; 400 ms would not be.
+    assertEquals(null, withinDeadline { host.withHiddenForCapture { delay(600) } })
+    assertEquals(2_500L, testScheduler.currentTime)
+    assertEquals(View.VISIBLE, manager.view!!.visibility)
+    holder.join()
+    val start = testScheduler.currentTime
+    val second = launch { host.withHiddenForCapture { delay(2_000) } }
+    runCurrent()
+    val fits = withinDeadline { host.withHiddenForCapture { delay(400) } }
+    assertEquals(PrototypeHiddenCapture(Unit, prototypeExcluded = true), fits)
+    assertEquals(start + 2_400L, testScheduler.currentTime)
+    second.join()
+  }
+
+  @Test
+  fun `the frame wait counts toward the deadline instead of adding to it`() = runTest {
+    host.show()
+    frames.delayMillis = 400
+    // 400 ms of frames + 2200 ms of capture is over 2500; the 500 ms frame bound adds nothing.
+    assertEquals(null, withinDeadline { host.withHiddenForCapture { delay(2_200) } })
+    assertEquals(2_500L, testScheduler.currentTime)
+    assertEquals(View.VISIBLE, manager.view!!.visibility)
+    val start = testScheduler.currentTime
+    val fits = withinDeadline { host.withHiddenForCapture { delay(2_000) } }
+    assertEquals(PrototypeHiddenCapture(Unit, prototypeExcluded = true), fits)
+    assertEquals(start + 2_400L, testScheduler.currentTime)
   }
 }

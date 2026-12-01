@@ -1,8 +1,12 @@
 package dev.jasonpearson.automobile.ctrlproxy.prototype
 
+import dev.jasonpearson.automobile.ctrlproxy.ScreenshotCaptureOutcome
+import dev.jasonpearson.automobile.ctrlproxy.ScreenshotController
+import dev.jasonpearson.automobile.ctrlproxy.captureHiddenOrFail
 import dev.jasonpearson.automobile.protocol.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -459,6 +463,47 @@ class PrototypeMultiSurfaceTest {
       assertTrue(failed.isFailure)
       assertTrue(hosts.none { it.captureHidden })
     }
+
+  @Test
+  fun `stacked hosts share one capture deadline and every one is restored on expiry`() = runTest {
+    show("a")
+    show("b")
+    show("c")
+    // 3 x 900 ms of hiding fits no 2 s deadline, though each host alone would.
+    hosts.forEach { it.captureHideMillis = 900L }
+    val outcome = async { runCatching { controller.withHiddenForCapture(2_000L) { "pixels" } } }
+    runCurrent()
+    assertTrue(hosts[0].captureHidden) // still hiding: the other hosts are nested behind it
+    assertTrue(outcome.await().exceptionOrNull() is PrototypeCaptureTimeoutException)
+    assertEquals(2_000L, testScheduler.currentTime)
+    assertTrue(hosts.none { it.captureHidden })
+    assertTrue(hosts.all { it.isShowing })
+    // Inside the deadline the same stack captures normally.
+    hosts.forEach { it.captureHideMillis = 600L }
+    assertEquals(
+      PrototypeHiddenCapture("pixels", true),
+      controller.withHiddenForCapture(2_000L) { "pixels" },
+    )
+  }
+
+  @Test
+  fun `a timed out hidden capture fails that capture and a later one still runs`() = runTest {
+    show("a")
+    hosts[0].captureHideMillis = ScreenshotController.CAPTURE_TIMEOUT_MS + 1
+    val failed = controller.captureHiddenOrFail { error("capture must not run") }
+    assertEquals(
+      PrototypeHiddenCapture(ScreenshotCaptureOutcome.Failure(null), prototypeExcluded = false),
+      failed,
+    )
+    assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
+    assertFalse(hosts[0].captureHidden)
+    hosts[0].captureHideMillis = 0L
+    val captured = controller.captureHiddenOrFail { ScreenshotCaptureOutcome.Failure(7) }
+    assertEquals(
+      PrototypeHiddenCapture(ScreenshotCaptureOutcome.Failure(7), prototypeExcluded = true),
+      captured,
+    )
+  }
 
   @Test
   fun `capture never waits for a show holding the controller mutex`() = runTest {

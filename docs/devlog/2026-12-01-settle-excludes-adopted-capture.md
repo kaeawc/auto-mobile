@@ -23,16 +23,19 @@ behind one stalled capture (`queueAfterPending`) stacked their waits until an ac
 
 ## Decision
 
-Read `settleMs` before any capture, and report the capture's duration as a new optional `captureMs`
-that rides the same path as `settleMs` and `settlePolls`. Run every terminal
-capture (adopted, kept and error returns) under a per-platform deadline: the CtrlProxy attempt plus
-an ADB screencap fallback budget plus the settle fence margin on Android, and the iOS screenshot
-timeout plus the margin on Apple platforms (a single Android-sized bound would drop slow physical
-iOS captures on every action). An unknown platform gets the larger one. The deadline starts when the capture is
-requested, so queue time counts. On expiry, return the settled observation without a screenshot and
-with a `freshness.warning`, tell the abandoned capture to stop, and capture into a private copy that is committed only if it
+Read `settleMs` before any capture. Report the capture's duration as a new optional `captureMs`
+that rides the same path as `settleMs` and `settlePolls`.
+
+Run every terminal capture under a deadline: the adopted, kept and failed-settle returns alike.
+The deadline starts when the capture is requested, so queue time counts. It is per platform.
+Android gets the CtrlProxy attempt, an ADB screencap fallback budget and the settle fence margin.
+Apple platforms get the iOS screenshot timeout and the margin. A single Android-sized bound would
+drop slow physical iOS captures on every action. An unknown platform gets the larger one.
+
+On expiry, return the observation without a screenshot and with a `freshness.warning`. Tell the
+abandoned capture to stop. The capture writes into a private copy that is committed only if it
 finishes in time, so late pixels cannot change the returned observation. A cancelled request
-discards them the same way.
+discards the copy the same way.
 
 ## Consequences
 

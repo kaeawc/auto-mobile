@@ -159,9 +159,8 @@ less than 100 ms left, since such a read can only return a stale cache.
 While the only changes since the last tick are volatile nodes ticking or
 blinking, the loop extends the budget by the smaller of 500 ms and half the
 budget. A running stopwatch then has room for the three reads and the back-stack
-read that prove it: at about 300 ms per read on an emulator, roughly 1.4 s. Any
-other change withdraws the extension, so a still-moving screen stops at the plain
-budget. A wall-clock fence at the budget plus a margin (the smaller of
+read that prove it. Any other change withdraws the extension, so a still-moving
+screen stops at the plain budget. A wall-clock fence at the budget plus a margin (the smaller of
 1000 ms and the budget) still aborts the loop's signal. It races the whole gate,
 for terminal work outside those races and a read that never yields. The `tapOn`
 tool takes a per-call `settleTimeoutMs` (0–3000 ms) that replaces the 1000 ms
@@ -172,22 +171,22 @@ capture passed the gate:
 
 - `settled: true` — two consecutive stable hierarchies: the settled
   post-action screen. Android synthetic `s2-…` element ids are valid
-  only for the observation that returned them. A sibling leaving the screen
-  can change an id's suffix; re-observe for the new id if an old id is stale.
+  only for the observation that returned them; re-observe if one goes stale.
 - `settled: false` — the capture was not stability-checked. Either the action
   was not navigation-class, or the bound expired on a screen that never
   reaches structural stability (an animation that moves or adds nodes, a
   list still loading). Re-observe if screen completeness matters.
 
-When the gate ran, the observation carries `settleMs` (milliseconds the gate
-spent re-observing) and `settlePolls` (how many re-observations it took). A
-`settled: false` result with `settleMs` near the budget means the screen
-kept changing or device reads were slow; `settlePolls` tells the two apart. A
-settle read that fails or is cancelled returns the action's own capture with
-`settled: false` and `settleMs` but no `settlePolls`. Both fields are absent when
-the action was never gated.
+When the gate ran, the observation carries `settleMs` (polling time) and `settlePolls`
+(re-observations taken). A `settled: false` result with `settleMs` near the budget means
+the screen kept changing or reads were slow; `settlePolls` tells the two apart. A failed
+or cancelled settle read returns the action's own capture with `settled: false` and
+`settleMs` but no `settlePolls`. Both are absent when the action was never gated.
+`captureMs` times the returned observation's screenshot, which `settleMs` excludes. Its
+deadline is per platform and runs from the request, queue time included; on expiry the
+observation returns without a screenshot and `freshness.warning` says so.
 
-In diff mode (`--actions-diff-observe`) `settled`, `settleMs` and `settlePolls`
+In diff mode (`--actions-diff-observe`) `settled`, `settleMs`, `settlePolls` and `captureMs`
 ride on the diff alongside `activeWindow` and `freshness`, so one accessor works
 in both modes. A diff with no node, display or field change, projected or not,
 carries `unchanged: true` when its `skeleton`, `context` and `keyboard` equal the
@@ -276,5 +275,6 @@ These sections are on their own pages:
 
 - [Post-action screenshot timing](../../devlog/2026-11-10-interaction-loop-screenshot-timing.md)
 - [Stateless success reductions in the response envelope](../../devlog/2026-11-15-stateless-envelope-reductions.md)
+- [settleMs excludes the adopted observation's screenshot capture](../../devlog/2026-12-01-settle-excludes-adopted-capture.md)
 - [Stable wait timeout is a result, not an error](../../devlog/2026-11-24-stable-wait-timeout-not-error.md)
 - [Action diffs summarize added and removed nodes](../../devlog/2026-11-24-action-diff-summaries.md)

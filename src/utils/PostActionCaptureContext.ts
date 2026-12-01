@@ -160,6 +160,13 @@ export function hasPendingTerminalScreenshot(observation: ObserveResult): boolea
   );
 }
 
+/** The deferred capture for `observation`, left pending, so a caller can bound or wrap it. */
+export function pendingTerminalCapture(observation: ObserveResult): Capture | undefined {
+  return scopes
+    .getStore()
+    ?.pending.find((pending) => sameObservation(pending.observation, observation))?.capture;
+}
+
 /** Capture the chosen hierarchy, retrying a thrown capture once, never after cancellation. */
 export async function captureChosenTerminalScreenshot(
   observation: TerminalCaptureObservation,

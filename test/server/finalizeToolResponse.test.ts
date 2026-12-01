@@ -1920,6 +1920,7 @@ describe("finalizeToolResponse", () => {
         settled: false,
         settleMs: 550,
         settlePolls: 2,
+        captureMs: 320,
         unsettledBy: [{ elementId: "com.example:id/progress", field: "checked" }],
         accessibilityAuditSkipped: "settled_capture_adopted",
         surface: "tile",

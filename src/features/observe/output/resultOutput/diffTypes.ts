@@ -252,6 +252,8 @@ export interface ObserveDiff {
   settleMs?: number;
   /** Same as a full observation's `settlePolls` (#9591); copied from the post-action observation. */
   settlePolls?: number;
+  /** Same as a full observation's `captureMs` (#19495); copied from the post-action observation. */
+  captureMs?: number;
   /** Same as a full observation's `unsettledBy` (#19123); copied from the post-action observation. */
   unsettledBy?: ObserveResult["unsettledBy"];
   added: ObserveDiffNode[];

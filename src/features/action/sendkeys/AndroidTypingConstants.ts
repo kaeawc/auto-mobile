@@ -44,7 +44,7 @@ export interface NoFocusEvidence {
   hierarchy: FocusHierarchyQuality;
   /** Hierarchy reads made, including the rechecks after a same-call commit. */
   reads: number;
-  /** Time spent rechecking after the first read, in milliseconds. */
+  /** Time from before the first read to the last read, in milliseconds (includes the first read). */
   recheckMs: number;
   /** Whether the field the previous command typed into is still in the last hierarchy. */
   previousField?: "present" | "missing";

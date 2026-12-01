@@ -1,6 +1,6 @@
 package dev.jasonpearson.automobile.ctrlproxy.prototype
 
-import dev.jasonpearson.automobile.ctrlproxy.ScreenshotCaptureOutcome
+import dev.jasonpearson.automobile.ctrlproxy.ScreenshotCallbackResult
 import dev.jasonpearson.automobile.ctrlproxy.ScreenshotController
 import dev.jasonpearson.automobile.ctrlproxy.captureHiddenOrFail
 import dev.jasonpearson.automobile.protocol.*
@@ -492,15 +492,15 @@ class PrototypeMultiSurfaceTest {
     hosts[0].captureHideMillis = ScreenshotController.CAPTURE_TIMEOUT_MS + 1
     val failed = controller.captureHiddenOrFail { error("capture must not run") }
     assertEquals(
-      PrototypeHiddenCapture(ScreenshotCaptureOutcome.Failure(null), prototypeExcluded = false),
+      PrototypeHiddenCapture(ScreenshotCallbackResult.Failed(null), prototypeExcluded = false),
       failed,
     )
     assertEquals(ScreenshotController.CAPTURE_TIMEOUT_MS, testScheduler.currentTime)
     assertFalse(hosts[0].captureHidden)
     hosts[0].captureHideMillis = 0L
-    val captured = controller.captureHiddenOrFail { ScreenshotCaptureOutcome.Failure(7) }
+    val captured = controller.captureHiddenOrFail { ScreenshotCallbackResult.Failed(7) }
     assertEquals(
-      PrototypeHiddenCapture(ScreenshotCaptureOutcome.Failure(7), prototypeExcluded = true),
+      PrototypeHiddenCapture(ScreenshotCallbackResult.Failed(7), prototypeExcluded = true),
       captured,
     )
   }

@@ -45,6 +45,15 @@ internal sealed interface ScreenshotCaptureOutcome {
   data class Failure(val errorCode: Int?) : ScreenshotCaptureOutcome
 }
 
+/** Wraps the bounded capture so a caller can put its own waits under the same deadline. */
+internal fun interface CaptureScope {
+  suspend fun run(capture: suspend () -> ScreenshotCallbackResult): ScreenshotCallbackResult
+
+  companion object {
+    val Direct = CaptureScope { capture -> capture() }
+  }
+}
+
 /**
  * Screenshot capture: the platform takeScreenshot call, rotation provenance around it, and JPEG
  * encoding. Broadcasting the result stays in CtrlProxy. Everything that needs the live
@@ -99,6 +108,7 @@ internal class ScreenshotController(
   suspend fun takeScreenshotAsync(
     targetDisplayId: Int,
     quality: Int = 80,
+    around: CaptureScope = CaptureScope.Direct,
   ): ScreenshotCaptureOutcome {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
       Log.w(TAG, "Screenshot API requires Android R (API 30) or higher")
@@ -110,8 +120,9 @@ internal class ScreenshotController(
         val startTime = timeProvider.currentTimeMillis()
 
         // One deadline over the lock wait, the frame wait and the platform callback: whichever
-        // stalls, this capture alone fails and the lock is released.
-        val captured =
+        // stalls, this capture alone fails and the lock is released. [around] may add its own
+        // waits to the same deadline; the JPEG encode below stays outside it.
+        val captured = around.run {
           withTimeoutOrNull(captureTimeoutMs) { host.atRest { captureBitmap(targetDisplayId) } }
             ?: run {
               Log.w(
@@ -120,6 +131,7 @@ internal class ScreenshotController(
               )
               ScreenshotCallbackResult.Failed(null)
             }
+        }
 
         if (captured is ScreenshotCallbackResult.Failed) {
           Log.e(

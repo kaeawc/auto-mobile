@@ -1384,11 +1384,17 @@ class CtrlProxy : AccessibilityService() {
   private suspend fun captureWithPrototypeHidden(
     targetDisplayId: Int,
   ): PrototypeHiddenCapture<ScreenshotCaptureOutcome> =
-    if (::prototypeController.isInitialized)
-      prototypeController.captureHiddenOrFail {
-        screenshotController.takeScreenshotAsync(targetDisplayId)
+    if (::prototypeController.isInitialized) {
+      var prototypeExcluded = true
+      val hiddenCapture = CaptureScope { capture ->
+        val hidden = prototypeController.captureHiddenOrFail(capture)
+        prototypeExcluded = hidden.prototypeExcluded
+        hidden.value
       }
-    else
+      val outcome =
+        screenshotController.takeScreenshotAsync(targetDisplayId, around = hiddenCapture)
+      PrototypeHiddenCapture(outcome, prototypeExcluded)
+    } else
       PrototypeHiddenCapture(
         screenshotController.takeScreenshotAsync(targetDisplayId),
         prototypeExcluded = true,

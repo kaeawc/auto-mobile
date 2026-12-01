@@ -580,9 +580,7 @@ class CtrlProxy : AccessibilityService() {
           override fun panelUniqueId(displayId: Int) = displayController.panelUniqueId(displayId)
 
           override suspend fun capture(displayId: Int) =
-            dev.jasonpearson.automobile.ctrlproxy.prototype.PrototypeIconCapture.atRest {
-              screenshotController.takeScreenshotAsync(displayId)
-            }
+            screenshotController.takeScreenshotAsync(displayId)
 
           override suspend fun captureWithPrototypeHidden(displayId: Int) =
             this@CtrlProxy.captureWithPrototypeHidden(displayId)
@@ -1388,15 +1386,11 @@ class CtrlProxy : AccessibilityService() {
   ): PrototypeHiddenCapture<ScreenshotCaptureOutcome> =
     if (::prototypeController.isInitialized)
       prototypeController.withHiddenForCapture {
-        dev.jasonpearson.automobile.ctrlproxy.prototype.PrototypeIconCapture.atRest {
-          screenshotController.takeScreenshotAsync(targetDisplayId)
-        }
+        screenshotController.takeScreenshotAsync(targetDisplayId)
       }
     else
       PrototypeHiddenCapture(
-        dev.jasonpearson.automobile.ctrlproxy.prototype.PrototypeIconCapture.atRest {
-          screenshotController.takeScreenshotAsync(targetDisplayId)
-        },
+        screenshotController.takeScreenshotAsync(targetDisplayId),
         prototypeExcluded = true,
       )
 }

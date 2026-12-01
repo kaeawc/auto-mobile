@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -13,7 +14,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 
 /** Narrow main queue seam; post must enqueue on main and report whether it accepted the work. */
 @InternalAutoMobilePrototypeApi
@@ -91,19 +91,29 @@ fun interface PrototypeFrameWaiter {
 /**
  * Each frame callback runs before that frame's traversal, so the first callback can precede the
  * relayout that hides a window; the second follows a frame in which the hide was applied.
+ *
+ * The suspension lives on the caller's dispatcher and only the frame callback is registered on the
+ * main thread. A caller whose deadline expires while the main thread is starved is therefore
+ * released at once; a `withContext(Dispatchers.Main)` here would resume its cancellation on that
+ * same starved thread and hold the caller until the thread recovered.
  */
 @InternalAutoMobilePrototypeApi
 object ChoreographerPrototypeFrameWaiter : PrototypeFrameWaiter {
+  private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
   override suspend fun awaitFrames(count: Int) {
-    repeat(count) {
-      withContext(Dispatchers.Main) {
-        val choreographer = Choreographer.getInstance()
-        suspendCancellableCoroutine { continuation ->
-          val callback = Choreographer.FrameCallback { continuation.resume(Unit) }
-          choreographer.postFrameCallback(callback)
-          continuation.invokeOnCancellation { choreographer.removeFrameCallback(callback) }
-        }
-      }
+    repeat(count) { awaitFrame() }
+  }
+
+  private suspend fun awaitFrame() = suspendCancellableCoroutine { continuation ->
+    val cancelled = AtomicBoolean(false)
+    val callback = Choreographer.FrameCallback { continuation.resume(Unit) }
+    mainHandler.post {
+      if (!cancelled.get()) Choreographer.getInstance().postFrameCallback(callback)
+    }
+    continuation.invokeOnCancellation {
+      cancelled.set(true)
+      mainHandler.post { Choreographer.getInstance().removeFrameCallback(callback) }
     }
   }
 }

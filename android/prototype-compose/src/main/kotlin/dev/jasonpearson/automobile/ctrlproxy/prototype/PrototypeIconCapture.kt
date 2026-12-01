@@ -29,17 +29,27 @@ object PrototypeIconCapture {
   private val mutableHeld = MutableStateFlow(false)
   val held = mutableHeld.asStateFlow()
 
+  /**
+   * Runs [capture] with the prototype loops paused. The lock and the frame wait exist only for the
+   * loops, so with none registered this touches neither the lock nor the main thread. The caller
+   * bounds the whole call with its own deadline: waiting for the lock and for frames cancels
+   * cleanly, and the finally releases both the lock and the hold.
+   */
   suspend fun <T> atRest(
     frames: PrototypeFrameWaiter = ChoreographerPrototypeFrameWaiter,
     capture: suspend () -> T,
-  ): T = mutex.withLock {
-    if (!hasLoops()) return@withLock capture()
-    mutableHeld.value = true
-    try {
-      frames.awaitFrames(2)
-      capture()
-    } finally {
-      mutableHeld.value = false
+  ): T {
+    if (!hasLoops()) return capture()
+    return mutex.withLock {
+      // The loops may have gone while this waited for the lock; then the main thread stays idle.
+      if (!hasLoops()) return@withLock capture()
+      mutableHeld.value = true
+      try {
+        frames.awaitFrames(2)
+        capture()
+      } finally {
+        mutableHeld.value = false
+      }
     }
   }
 }

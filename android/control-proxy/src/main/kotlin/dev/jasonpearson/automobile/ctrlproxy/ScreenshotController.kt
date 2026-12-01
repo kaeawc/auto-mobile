@@ -70,16 +70,24 @@ internal class ScreenshotController(
 
     /** The display-change tracker, bound once the service connects. */
     fun rotationProvenance(): RotationProvenanceTracker
+
+    /**
+     * Runs [capture] while anything that animates the screen is paused. Waiting for that and the
+     * pause itself count toward the capture deadline, and must cancel promptly when it expires.
+     */
+    suspend fun <T> atRest(capture: suspend () -> T): T = capture()
   }
 
   companion object {
     private const val TAG = "CtrlProxy"
 
     /**
-     * Upper bound on waiting for the platform callback. Captures are serialized behind
-     * `PrototypeIconCapture.atRest`, so a lost or very late callback would otherwise block every
-     * later capture on the device (#19494). It is below the daemon's 3 s CtrlProxy wait so the
-     * daemon receives a `screenshot_error` instead of timing out itself.
+     * Deadline for the whole device-side capture: waiting for [Host.atRest] (its lock and frame
+     * wait) plus the platform callback. Captures are serialized behind that lock, so a stall in
+     * either would otherwise block every later capture on the device (#19494, #19499). It is below
+     * the daemon's 3 s CtrlProxy wait (#18177), which leaves 500 ms for the JPEG encode, the
+     * broadcast and the transport, so the daemon receives a `screenshot_error` instead of timing
+     * out itself.
      */
     internal const val CAPTURE_TIMEOUT_MS = 2_500L
   }
@@ -101,7 +109,17 @@ internal class ScreenshotController(
       try {
         val startTime = timeProvider.currentTimeMillis()
 
-        val captured = captureBitmap(targetDisplayId)
+        // One deadline over the lock wait, the frame wait and the platform callback: whichever
+        // stalls, this capture alone fails and the lock is released.
+        val captured =
+          withTimeoutOrNull(captureTimeoutMs) { host.atRest { captureBitmap(targetDisplayId) } }
+            ?: run {
+              Log.w(
+                TAG,
+                "Screenshot did not complete within ${captureTimeoutMs}ms; failing this capture",
+              )
+              ScreenshotCallbackResult.Failed(null)
+            }
 
         if (captured is ScreenshotCallbackResult.Failed) {
           Log.e(
@@ -143,67 +161,56 @@ internal class ScreenshotController(
     val rotationProvenance = host.rotationProvenance()
     val rotationCapture = rotationProvenance.beginCapture(targetDisplayId)
     val rotationAtCaptureStart = displayController.getRotationOrNull(targetDisplayId)
-    // Bridge the callback-based platform API, bounded so a lost callback releases the caller.
-    val captured =
-      withTimeoutOrNull(captureTimeoutMs) {
-        suspendCancellableCoroutine<ScreenshotCallbackResult> { continuation ->
-          host.takeScreenshot(
-            targetDisplayId,
-            object : TakeScreenshotCallback {
-              override fun onSuccess(screenshot: ScreenshotResult) {
-                val hardwareBitmap =
-                  Bitmap.wrapHardwareBuffer(
-                    screenshot.hardwareBuffer,
-                    screenshot.colorSpace,
-                  )
-                screenshot.hardwareBuffer.close()
-                if (hardwareBitmap == null) {
-                  continuation.resume(ScreenshotCallbackResult.Failed(null))
-                  return
-                }
-                // A display change makes the pixels' orientation ambiguous.
-                // Preserve that
-                // ambiguity as null so desktop control fails closed rather than
-                // guessing.
-                val rotation =
-                  rotationProvenance.rotationIfUnchanged(
-                    rotationCapture,
-                    rotationAtCaptureStart,
-                    displayController.getRotationOrNull(
-                      targetDisplayId,
-                    ),
-                    targetDisplayId,
-                  )
-                // A callback that arrives after the timeout gave up recycles its bitmap instead of
-                // leaking it.
-                continuation.resume(ScreenshotCallbackResult.Captured(hardwareBitmap, rotation)) {
-                  _,
-                  _,
-                  _ ->
-                  hardwareBitmap.recycle()
-                }
-              }
+    // Bridge the callback-based platform API; the caller's deadline releases a lost callback.
+    return suspendCancellableCoroutine { continuation ->
+      host.takeScreenshot(
+        targetDisplayId,
+        object : TakeScreenshotCallback {
+          override fun onSuccess(screenshot: ScreenshotResult) {
+            val hardwareBitmap =
+              Bitmap.wrapHardwareBuffer(
+                screenshot.hardwareBuffer,
+                screenshot.colorSpace,
+              )
+            screenshot.hardwareBuffer.close()
+            if (hardwareBitmap == null) {
+              continuation.resume(ScreenshotCallbackResult.Failed(null))
+              return
+            }
+            // A display change makes the pixels' orientation ambiguous.
+            // Preserve that
+            // ambiguity as null so desktop control fails closed rather than
+            // guessing.
+            val rotation =
+              rotationProvenance.rotationIfUnchanged(
+                rotationCapture,
+                rotationAtCaptureStart,
+                displayController.getRotationOrNull(
+                  targetDisplayId,
+                ),
+                targetDisplayId,
+              )
+            // A callback that arrives after the timeout gave up recycles its bitmap instead of
+            // leaking it.
+            continuation.resume(ScreenshotCallbackResult.Captured(hardwareBitmap, rotation)) {
+              _,
+              _,
+              _ ->
+              hardwareBitmap.recycle()
+            }
+          }
 
-              override fun onFailure(errorCode: Int) {
-                // Retain the platform error code so the broadcast can
-                // distinguish a rate limit
-                // (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) from a real
-                // failure (issue #4927).
-                Log.e(TAG, "Screenshot failed with error code: $errorCode")
-                continuation.resume(ScreenshotCallbackResult.Failed(errorCode))
-              }
-            },
-          )
-        }
-      }
-    if (captured == null) {
-      Log.w(
-        TAG,
-        "Screenshot callback did not arrive within ${captureTimeoutMs}ms; failing this capture",
+          override fun onFailure(errorCode: Int) {
+            // Retain the platform error code so the broadcast can
+            // distinguish a rate limit
+            // (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) from a real
+            // failure (issue #4927).
+            Log.e(TAG, "Screenshot failed with error code: $errorCode")
+            continuation.resume(ScreenshotCallbackResult.Failed(errorCode))
+          }
+        },
       )
-      return ScreenshotCallbackResult.Failed(null)
     }
-    return captured
   }
 
   private fun encodeScreenshot(

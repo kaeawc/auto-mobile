@@ -796,9 +796,10 @@ class CtrlProxy : AccessibilityService() {
       jsonCompact = jsonCompact,
     )
   }
+  private val screenshotCallbackExecutorDelegate = lazy { ScreenshotCallbackExecutor() }
   private val screenshotController by lazy {
     ScreenshotController(
-      host = CtrlProxyScreenshotHost(this),
+      host = CtrlProxyScreenshotHost(this, screenshotCallbackExecutorDelegate.value),
       displayController = displayController,
       timeProvider = timeProvider,
     )
@@ -1124,6 +1125,10 @@ class CtrlProxy : AccessibilityService() {
     hierarchyController.resetDebouncer()
 
     stopWebSocketServer()
+
+    if (screenshotCallbackExecutorDelegate.isInitialized()) {
+      screenshotCallbackExecutorDelegate.value.close()
+    }
 
     // close dispatches each cancel lift before this callback quits the gesture thread. The
     // platform's result callback need not arrive: the router has already closed and resolved

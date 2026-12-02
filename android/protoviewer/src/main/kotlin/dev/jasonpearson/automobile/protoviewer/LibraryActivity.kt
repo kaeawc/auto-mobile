@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import kotlinx.coroutines.launch
@@ -208,12 +207,7 @@ class LibraryActivity : ComponentActivity() {
     pendingExport = null
     sharedName = exported.name
     try {
-      val uri =
-        FileProvider.getUriForFile(
-          this,
-          "$packageName.exports",
-          File(cacheDir, "export/${exported.name}"),
-        )
+      val uri = services.exportUris.uriFor(this, File(cacheDir, "export/${exported.name}"))
       val send =
         Intent(Intent.ACTION_SEND).apply {
           type = PROTOTYPE_BUNDLE_MIME

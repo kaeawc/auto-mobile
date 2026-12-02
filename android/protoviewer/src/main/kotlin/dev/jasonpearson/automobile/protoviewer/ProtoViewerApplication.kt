@@ -172,6 +172,7 @@ class ProtoViewerServices(
   val blocklist: ContentBlocklist,
   /** Sharing waits for this; importing never does (owner decision, #19269). */
   val terms: TermsAcceptance = MemoryTermsAcceptance(),
+  val exportUris: ExportUris = FileProviderExportUris,
   private val webDataWiper: PrototypeWebDataWiper = PrototypeWebDataWiper {},
   imageContext: Context? = null,
 ) {

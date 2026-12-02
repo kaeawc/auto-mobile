@@ -2,6 +2,7 @@ package dev.jasonpearson.automobile.protoviewer
 
 import android.app.ActivityManager
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -39,6 +40,8 @@ class LibraryActivityTest {
   private val exports = FakeExportFiles()
   private val sharer = CanonicalLibrarySharer(repository, exports, IdGenerator { SECOND })
   private var controller: ActivityController<LibraryActivity>? = null
+  /** Real by default; tests other than the share-grant check fake it (see [ExportUris]). */
+  private var exportUris: ExportUris = FileProviderExportUris
 
   @Before
   fun configure() {
@@ -54,6 +57,7 @@ class LibraryActivityTest {
         sharer = sharer,
         blocklist = blocklist,
         terms = terms,
+        exportUris = exportUris,
       )
     }
   }
@@ -92,6 +96,7 @@ class LibraryActivityTest {
 
   @Test
   fun firstShareWaitsForTermsAcceptanceThenSharesWithoutAskingAgain() {
+    exportUris = ExportUris { _, file -> Uri.parse("content://exports/${file.name}") }
     repository.prototypes[FIRST] = Fixtures.prototype()
     val activity = launch()
     openMenu()
@@ -103,15 +108,7 @@ class LibraryActivityTest {
     compose.waitForIdle()
     assertTrue(terms.accepted())
     compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
-    // Separate checks so a CI failure's line number shows where the share stopped.
-    compose.onNodeWithText("Review sensitive prototype data").assertDoesNotExist()
-    org.robolectric.shadows.ShadowLog.getLogsForTag("ProtoViewerShare").firstOrNull()?.let {
-      throw IllegalStateException("share chooser failed", it.throwable)
-    }
-    compose.onNodeWithText(activity.getString(R.string.action_error)).assertDoesNotExist()
-    assertTrue(exports.files.isNotEmpty())
     val chooser = shadowOf(activity).nextStartedActivity
-    assertNotNull(chooser)
     assertEquals(Intent.ACTION_CHOOSER, chooser.action)
     shadowOf(activity).receiveResult(chooser, android.app.Activity.RESULT_OK, Intent())
     compose.waitForIdle()

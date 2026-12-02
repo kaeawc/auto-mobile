@@ -90,12 +90,14 @@ import {
 import { fieldChrome, splitParentFacing } from "./webFieldChrome";
 import {
   contentHeightBound,
+  inFlow,
   rowFillAxes,
   rowMeasured,
   rowRepeatMeasured,
   scrollChildPatch,
 } from "./webRowAspect";
 import { repeatInstanceChildren, withColumnHeights } from "./webIncomingHeight";
+import { columnSequentialChildren } from "./webColumnMeasure";
 
 /** A node the web renderer drew as a labelled placeholder instead of its real content. */
 export interface UnsupportedWebNode {
@@ -458,13 +460,50 @@ const line =
       axis === "row" && node.repeat !== undefined
         ? rowRepeatMeasured(node, path, rowScopes(node, inner).map(prepareIn), bounds)
         : undefined;
-    const rowed = repeated?.node ?? rowMeasured(node, path, prepareIn(inner), bounds);
+    const rowed =
+      repeated?.node ??
+      (axis === "row"
+        ? rowMeasured(node, path, prepareIn(inner), bounds)
+        : columnMeasured(node, inner, path, spacingOf(node)));
     const { attrs, style } = base(rowed, scope, lineCss(axis, rowed.style));
     const kids = repeated
       ? instanceChildren(rowed, inner, path, repeated.instances)
       : children(rowed, inner, path);
     return el("div", { attrs, style }, kids);
   };
+
+/**
+ * A column or card with its children measured in order, as Compose's Column measures them (see
+ * columnSequentialChildren). Only under a bounded height, where a filling child has height left to
+ * take, and only on Android: SwiftUI's VStack shares the height with its flexible siblings
+ * instead. A repeat column's children are one template, so they stay as authored. Fill axes are
+ * worked out only up to the first child that takes the height.
+ */
+function columnMeasured(node: Raw, inner: WebRenderScope, path: string, spacing: number): Raw {
+  if (
+    inner.style.platform === "ios" ||
+    inner.style.unboundedHeight === true ||
+    node.repeat !== undefined ||
+    !Array.isArray(node.children) ||
+    node.children.length < 2
+  ) {
+    return node;
+  }
+  const entries: unknown[] = node.children;
+  const at = (index: number) => `${path}.children[${index}]`;
+  const prepare = inFlow(prepareIn(inner));
+  const nodes = entries.map((entry, index) => prepare(entry, at(index)));
+  const fills = (index: number) =>
+    childFillAxes(entries[index], inner, at(index)).includes("height");
+  const measured = columnSequentialChildren(entries, nodes, fills, spacing);
+  return measured === entries ? node : { ...node, children: measured };
+}
+
+/** A column's authored `spacing`, else 0. */
+const spacingOf = (node: Raw): number => {
+  const spacing = record(node.style)?.spacing;
+  return typeof spacing === "number" ? spacing : 0;
+};
 
 /** A repeated row's measured instances, each drawn in its own repeat scope. */
 function instanceChildren(
@@ -826,7 +865,8 @@ const card: NodeRenderer = (raw, scope, path) => {
       : roleCss(scope, CARD_CONTAINER_ROLES[String(node.variant)] ?? CARD_FILLED, "onSurface")),
   });
   const inner = child(scope, { inBox: false, style: containerChildStyle(scope, node, "column") });
-  return el("div", { attrs, style }, children(node, inner, path));
+  // Material's Card lays out its content in a Column, with no spacing.
+  return el("div", { attrs, style }, children(columnMeasured(node, inner, path, 0), inner, path));
 };
 
 /** A list item's trailing switch, checkbox or icon, drawn from spec state. */

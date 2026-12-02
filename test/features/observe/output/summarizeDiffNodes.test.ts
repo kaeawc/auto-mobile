@@ -67,6 +67,13 @@ describe("summarizeDiffNodes", () => {
       { elementId: "s2-dup", label: "First", bounds: [0, 0, 100, 20], affordances: ["tap"] },
       { elementId: "s2-dup", label: "Second", bounds: [0, 20, 100, 40], affordances: ["tap"] },
       { elementId: "s2-bare", bounds: [0, 40, 100, 60], affordances: ["tap"] },
+      {
+        elementId: "s2-mixed",
+        label: "Settings",
+        bounds: [0, 100, 100, 120],
+        affordances: ["tap"],
+      },
+      { elementId: "s2-mixed", bounds: [0, 120, 100, 140], affordances: ["tap"] },
     ];
     const lookup = skeletonLabelLookup(rows);
     const projected = (elementId: string, bounds: number[]) => ({
@@ -102,6 +109,15 @@ describe("summarizeDiffNodes", () => {
       expect(summarizeDiffNodes([projected("s2-dup", [0, 90, 100, 99])], lookup)?.labels).toEqual([
         "s2-dup",
       ]);
+    });
+
+    test("does not lend a labelled row's name to an unlabelled row sharing its id", () => {
+      expect(
+        summarizeDiffNodes([projected("s2-mixed", [0, 120, 100, 140])], lookup)?.labels,
+      ).toEqual(["s2-mixed"]);
+      expect(
+        summarizeDiffNodes([projected("s2-mixed", [0, 300, 100, 320])], lookup)?.labels,
+      ).toEqual(["s2-mixed"]);
     });
 
     test("keeps the id when the skeleton row has no label either", () => {

@@ -589,18 +589,20 @@ function boxContains(outer: readonly number[], inner: readonly number[]): boolea
  * The label of the skeleton row a diff node stands for: the row with the same
  * elementId and bounds, else the rows with that elementId whose bounds contain
  * the node's (a checkbox merged into its row), else every row with that
- * elementId. Rows that disagree on the label leave the node to fall back to its id.
+ * elementId. Rows that disagree on the label, or include an unlabelled row, leave
+ * the node to fall back to its id.
  */
 export function skeletonLabelLookup(rows: readonly SkeletonElement[]): SkeletonLabelLookup {
   const byId = new Map<string, SkeletonElement[]>();
   for (const row of rows) {
-    if (row.elementId !== undefined && row.label) {
+    if (row.elementId !== undefined) {
       byId.set(row.elementId, [...(byId.get(row.elementId) ?? []), row]);
     }
   }
   const only = (candidates: readonly SkeletonElement[]): string | undefined => {
-    const labels = new Set(candidates.map((row) => row.label!));
-    return labels.size === 1 ? [...labels][0] : undefined;
+    // An unlabelled candidate could be the node itself, so it names nothing.
+    const labels = new Set(candidates.map((row) => row.label));
+    return labels.size === 1 ? [...labels][0] || undefined : undefined;
   };
   return (attributes) => {
     const elementId = nonEmptyString(attributes.elementId) ?? diffElementId(attributes);

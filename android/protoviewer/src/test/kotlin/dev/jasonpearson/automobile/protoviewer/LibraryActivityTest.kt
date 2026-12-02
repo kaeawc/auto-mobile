@@ -105,6 +105,9 @@ class LibraryActivityTest {
     compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
     // Separate checks so a CI failure's line number shows where the share stopped.
     compose.onNodeWithText("Review sensitive prototype data").assertDoesNotExist()
+    org.robolectric.shadows.ShadowLog.getLogsForTag("ProtoViewerShare").firstOrNull()?.let {
+      throw IllegalStateException("share chooser failed", it.throwable)
+    }
     compose.onNodeWithText(activity.getString(R.string.action_error)).assertDoesNotExist()
     assertTrue(exports.files.isNotEmpty())
     val chooser = shadowOf(activity).nextStartedActivity

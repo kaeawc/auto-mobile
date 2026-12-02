@@ -155,6 +155,67 @@ describe("#10823: the daemon is authoritative for idle release", () => {
     expect("idle" in authoritative).toBe(false);
   });
 
+  // #19492: the daemon still counts this connection as the owner of a session the proxy fenced on
+  // its own clock, and refuses the CLI that minted it as foreign until the CLI idle deadline.
+  test("a proxy-only fence of an adopted session gives its ownership back to the daemon", async () => {
+    daemonReportsIdleRelease = false;
+    const releases = () =>
+      client.callDaemonMethodCalls.filter(
+        (call) => call.method === "daemon/releaseConnectionOwnership",
+      );
+    await proxy.callTool("pressButton", { sessionUuid: SESSION, button: "back" });
+    await advance(PROXY_WINDOW_MS - INTERVAL_MS);
+    expect(releases()).toEqual([]);
+
+    await advance(INTERVAL_MS * 3);
+    const error = await proxy
+      .callTool("pressButton", { sessionUuid: SESSION, button: "back" })
+      .catch((error: unknown) => error);
+    await drainMicrotasks(32);
+
+    expect(error).toBeInstanceOf(DaemonBoundSessionExpiredError);
+    expect((error as DaemonBoundSessionExpiredError).reason).toBe("replay-lease-expired");
+    expect(releases().map((call) => call.params)).toEqual([{ sessionId: SESSION }]);
+    // A later acquisition does not list it as owned, so the daemon cannot restore the ownership.
+    await proxy.callTool("getApple", {});
+    await proxy.callTool("getApple", {});
+    const ownedLists = client.callToolCalls
+      .filter((call) => call.toolName === "getApple")
+      .map((call) => call.params.__autoMobileOwnedSessionUuids ?? []);
+    expect(ownedLists.flat()).not.toContain(SESSION);
+  });
+
+  test("a proxy-only fence of a session this proxy minted sends no ownership release", async () => {
+    daemonReportsIdleRelease = false;
+    await proxy.callTool("getAndroid", {});
+    await advance(PROXY_WINDOW_MS + INTERVAL_MS * 3);
+    await expect(proxy.callTool("observe", {})).rejects.toThrow(/Call getAndroid or getApple/);
+    await drainMicrotasks(32);
+
+    expect(
+      client.callDaemonMethodCalls.some(
+        (call) => call.method === "daemon/releaseConnectionOwnership",
+      ),
+    ).toBe(false);
+  });
+
+  test("a daemon-confirmed idle fence of a minted session sends no ownership release", async () => {
+    daemonWindowMs = PROXY_WINDOW_MS;
+    await proxy.callTool("getAndroid", {});
+    await advance(PROXY_WINDOW_MS + INTERVAL_MS * 2);
+    const error = await proxy
+      .callTool("pressButton", { sessionUuid: SESSION, button: "back" })
+      .catch((error: unknown) => error);
+    await drainMicrotasks(32);
+
+    expect((error as DaemonBoundSessionExpiredError).reason).toBe("cleanup-expired");
+    expect(
+      client.callDaemonMethodCalls.some(
+        (call) => call.method === "daemon/releaseConnectionOwnership",
+      ),
+    ).toBe(false);
+  });
+
   test.each(["bound", "held"])(
     "an explicit null idle deadline keeps the %s session past the proxy window",
     async (binding) => {

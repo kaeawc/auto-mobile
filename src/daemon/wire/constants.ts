@@ -569,6 +569,13 @@ export const DAEMON_HEARTBEAT_METHOD = "daemon/heartbeat";
 /** Releases a session and frees its device, cancelling its in-flight executions first. */
 export const DAEMON_RELEASE_SESSION_METHOD = "daemon/releaseSession";
 
+/**
+ * Drops the requesting connection's ownership of one session, as its socket closing would for that
+ * session alone (#19492). The session itself is not released: a proxy that fenced a session on its
+ * own idle clock sends this so the daemon stops refusing other callers as foreign to its owner.
+ */
+export const DAEMON_RELEASE_CONNECTION_OWNERSHIP_METHOD = "daemon/releaseConnectionOwnership";
+
 /** @deprecated Removed socket endpoint; broker executions release through daemon/releaseBrokerSession. */
 export const DAEMON_RELEASE_EXECUTION_METHOD = "daemon/releaseExecution";
 

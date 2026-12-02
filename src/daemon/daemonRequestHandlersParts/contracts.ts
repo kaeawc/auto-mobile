@@ -130,6 +130,8 @@ export interface DaemonStateAccess {
       livenessOwnerToken?: string,
     ): Promise<readonly RefusedOwnedSessionRestore[] | void>;
     releaseMcpSessionBindings?(mcpSessionId: string): void;
+    /** Drop one connection's ownership of one session, leaving the session live (#19492). */
+    releaseMcpSessionOwnership?(mcpSessionId: string, sessionId: string): boolean;
     beginMcpToolCall?(mcpSessionId: string | undefined): (delivered?: boolean) => void;
     declareMcpSessionLivenessOwnerToken?(mcpSessionId: string, token: string): void;
     beginMcpSessionOwnerCall?(mcpSessionId: string, token: string): () => void;

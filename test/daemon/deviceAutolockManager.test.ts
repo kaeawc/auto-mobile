@@ -569,6 +569,23 @@ describe("DeviceAutolockManager", () => {
     sessions.stopCleanupTimer();
   });
 
+  // #19492: a proxy that fenced an autolock session it adopted by UUID gives back that one hold.
+  test("releasing one connection's hold drops only its route to that session", async () => {
+    const { manager, sessions, device } = harness();
+    const owned = await manager.autolockDevice(device.id, "android", "mcp-A");
+    manager.releaseMcpSessionBindings("mcp-A");
+    await manager.attachExplicitSessionUuidCall(owned!, "mcp-A2");
+
+    expect(manager.releaseMcpSessionOwnership(owned!, "mcp-other")).toBe(false);
+    expect(manager.hasMcpSessionOwner(owned!)).toBe(true);
+    expect(manager.releaseMcpSessionOwnership(owned!, "mcp-A2")).toBe(true);
+
+    expect(manager.hasMcpSessionOwner(owned!)).toBe(false);
+    expect(manager.captureAutolockSessionForMcpSession("mcp-A2")).toBeUndefined();
+    expect(manager.releaseMcpSessionOwnership(owned!, "mcp-A2")).toBe(false);
+    sessions.stopCleanupTimer();
+  });
+
   test("reconnect restore reattaches an autolock no other connection owns", async () => {
     const { manager, sessions, device } = harness();
     const owned = await manager.autolockDevice(device.id, "android", "mcp-A");

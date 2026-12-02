@@ -68,6 +68,11 @@ export interface ConnectionSessionsOperations {
   /** Drop every socket-scoped route and ownership marker for a disconnected MCP client. */
   releaseMcpSessionBindings(mcpSessionId: string): void;
   /**
+   * Drop `mcpSessionId`'s ownership of one session, as its disconnect would for that session alone
+   * (#19492); whether the connection owned it. The session is not released.
+   */
+  releaseMcpSessionOwnership(mcpSessionId: string, namedSessionId: string): boolean;
+  /**
    * Whether a still-connected MCP client other than `mcpSessionId` owns the live session
    * `sessionId` (#11344): it acquired or restored it, or routes to it by autolock. The general
    * rule {@link mayRestoreMcpSessionOwnership} applies, with autolock on or off. A derived
@@ -354,21 +359,56 @@ export class DevicePoolConnectionSessions {
     this.state.autolockManager.releaseMcpSessionBindings(mcpSessionId);
     this.state.mcpSessionRecoveryDevices.delete(mcpSessionId);
     for (const sessionId of acquired ?? []) {
-      if (!this.callbacks.hasConnectedMcpSessionOwner(sessionId)) {
-        const session = this.state.sessionManager.peekSession(sessionId);
-        if (session) {
-          this.state.ownerConnectionIntervals.disconnected(
-            session,
-            this.state.sessionManager.sessionNow(),
-          );
-        }
-        this.state.ownerDisconnectRelease.ownerDisconnected(
-          sessionId,
-          mcpSessionId,
-          undelivered?.has(sessionId) ? 0 : undefined,
-        );
-      }
+      this.ownerConnectionLeft(
+        sessionId,
+        mcpSessionId,
+        undelivered?.has(sessionId) ? 0 : undefined,
+      );
     }
+  }
+
+  /**
+   * Drop `mcpSessionId`'s ownership of one session, as its disconnect would for that session alone
+   * (#19492). A proxy that fenced the session on its own idle clock sends this, so the daemon stops
+   * refusing other callers as foreign to a connection that no longer uses it. The session lives on
+   * under its own liveness policy: a CLI-idle one stays for its CLI holder, a heartbeat one gets the
+   * owner-disconnect grace.
+   */
+  releaseMcpSessionOwnership(mcpSessionId: string, namedSessionId: string): boolean {
+    const sessionId = this.callbacks.ownershipSessionId(namedSessionId);
+    const droppedAcquired = deleteConnectionSession(
+      this.state.mcpSessionAcquiredDeviceSessions,
+      mcpSessionId,
+      sessionId,
+    );
+    const wasUndelivered = deleteConnectionSession(
+      this.state.mcpSessionUndeliveredMints,
+      mcpSessionId,
+      sessionId,
+    );
+    const droppedAutolock = this.state.autolockManager.releaseMcpSessionOwnership(
+      sessionId,
+      mcpSessionId,
+    );
+    if (droppedAcquired) {
+      this.ownerConnectionLeft(sessionId, mcpSessionId, wasUndelivered ? 0 : undefined);
+    }
+    return droppedAcquired || droppedAutolock;
+  }
+
+  /** The connection that owned `sessionId` let go of it: start the owner-disconnect grace. */
+  private ownerConnectionLeft(sessionId: string, mcpSessionId: string, graceMs?: number): void {
+    if (this.callbacks.hasConnectedMcpSessionOwner(sessionId)) {
+      return;
+    }
+    const session = this.state.sessionManager.peekSession(sessionId);
+    if (session) {
+      this.state.ownerConnectionIntervals.disconnected(
+        session,
+        this.state.sessionManager.sessionNow(),
+      );
+    }
+    this.state.ownerDisconnectRelease.ownerDisconnected(sessionId, mcpSessionId, graceMs);
   }
 
   /**
@@ -464,6 +504,20 @@ export class DevicePoolConnectionSessions {
   }
 }
 
+/** Remove `sessionId` from one connection's set, dropping the set once empty; whether it was there. */
+function deleteConnectionSession(
+  byConnection: Map<string, Set<string>>,
+  mcpSessionId: string,
+  sessionId: string,
+): boolean {
+  const sessions = byConnection.get(mcpSessionId);
+  const deleted = sessions?.delete(sessionId) ?? false;
+  if (sessions?.size === 0) {
+    byConnection.delete(mcpSessionId);
+  }
+  return deleted;
+}
+
 export function connectConnectionSessions(
   part: () => DevicePoolConnectionSessions,
   seams: Pick<
@@ -516,5 +570,6 @@ export function connectConnectionSessions(
     hasConnectedMcpSessionOwner: (...args) => seams.hasConnectedMcpSessionOwner(...args),
     releaseExpiredSessionDevice: (...args) => part().releaseExpiredSessionDevice(...args),
     clearMcpSessionOwnership: (...args) => part().clearMcpSessionOwnership(...args),
+    releaseMcpSessionOwnership: (...args) => part().releaseMcpSessionOwnership(...args),
   };
 }

@@ -6,6 +6,7 @@ import { type DaemonClientLike } from "../client/client";
 import {
   CLI_SESSION_LIVENESS_POLICY,
   DAEMON_HEARTBEAT_METHOD,
+  DAEMON_RELEASE_CONNECTION_OWNERSHIP_METHOD,
   DAEMON_TOKEN_OWNED_SESSIONS_METHOD,
   HEARTBEAT_SESSION_LIVENESS_POLICY,
   getCliSessionIdleTimeoutMs,
@@ -666,6 +667,34 @@ export class ProxySessionOwnership {
       this.runtime.sessionPlatforms.delete(sessionUuid);
       this.runtime.stallHandovers.delete(sessionUuid);
     }
+  }
+
+  /**
+   * Give the daemon back this connection's ownership of a session the proxy fenced on its own idle
+   * clock (#19492). The daemon still counts this connection as the session's owner, so without
+   * this it refuses every other caller (the CLI that minted the session, or a new client) as
+   * foreign until the session's own idle deadline, which for a CLI-policy session is minutes away.
+   * Best-effort and fire-and-forget: a failure leaves that deadline, or this connection's close, to
+   * end the ownership, as before. Ownership belongs to the socket, so with the transport down there
+   * is nothing to give back: a reconnect would open a new socket that owns nothing.
+   */
+  releaseConnectionOwnership(sessionUuid: string): void {
+    // Forget it as owned too: a later acquisition would otherwise list it among this connection's
+    // owned sessions, and the daemon would restore the ownership given back here.
+    this.runtime.ownedDeviceSessions.delete(sessionUuid);
+    const client = this.runtime.client;
+    if (!client || !this.runtime.connected || this.runtime.closing) {
+      return;
+    }
+    client
+      .callDaemonMethod(DAEMON_RELEASE_CONNECTION_OWNERSHIP_METHOD, { sessionId: sessionUuid })
+      .catch((error: unknown) => {
+        logger.warn(
+          `[DaemonMcpProxy] Could not release this connection's ownership of fenced session ` +
+            `${sessionUuid}: ${errorMessage(error)}`,
+          error,
+        );
+      });
   }
 
   /** Stop heartbeating a held session; idle the keeper once nothing remains to heartbeat. */

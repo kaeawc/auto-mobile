@@ -103,8 +103,12 @@ class LibraryActivityTest {
     compose.waitForIdle()
     assertTrue(terms.accepted())
     compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
+    // Separate checks so a CI failure's line number shows where the share stopped.
+    compose.onNodeWithText("Review sensitive prototype data").assertDoesNotExist()
+    compose.onNodeWithText(activity.getString(R.string.action_error)).assertDoesNotExist()
+    assertTrue(exports.files.isNotEmpty())
     val chooser = shadowOf(activity).nextStartedActivity
-    assertNotNull("no chooser after accepting; exports=${exports.files.keys}", chooser)
+    assertNotNull(chooser)
     assertEquals(Intent.ACTION_CHOOSER, chooser.action)
     shadowOf(activity).receiveResult(chooser, android.app.Activity.RESULT_OK, Intent())
     compose.waitForIdle()

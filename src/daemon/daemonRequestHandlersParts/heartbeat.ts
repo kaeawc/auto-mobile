@@ -22,7 +22,11 @@ import {
 import { vetoedIdleReleaseAt } from "../sessionHoldDiagnostics";
 import { MANAGED_EXECUTION_LIVENESS_POLICY } from "../../models/managedExecutionLiveness";
 import { holdsOwnerHeartbeatLease } from "../sessionBroker/provisioning/executionLiveness";
-import type { DaemonStateAccess, DaemonMethodResult } from "./contracts";
+import type {
+  DaemonStateAccess,
+  DaemonMethodResult,
+  InitializedDaemonMethodOptions,
+} from "./contracts";
 import {
   reportedWallClock,
   sessionNotFoundResult,
@@ -75,6 +79,37 @@ export async function handleReleaseLivenessOwnership(
     success: true,
     result: { sessionId, alreadyUnowned: outcome === "already-unowned" },
   };
+}
+
+/**
+ * Drop the requesting connection's ownership of one session (#19492), leaving the session live.
+ * A proxy that fenced a session on its own idle clock no longer uses it, but the daemon would keep
+ * refusing every other caller as foreign to that still-connected proxy until the session's own idle
+ * deadline. Ownership is the requesting socket's, so a caller can only give up what it holds.
+ */
+export function handleReleaseConnectionOwnership(
+  request: DaemonRequest,
+  state: DaemonStateAccess,
+  options: InitializedDaemonMethodOptions,
+): DaemonMethodResult {
+  const parsed = z.object({ sessionId: z.string().min(1) }).safeParse(request.params);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: `Invalid releaseConnectionOwnership parameters: ${parsed.error.message}`,
+    };
+  }
+  const { sessionId } = parsed.data;
+  const connection = options.context.socketSessionId;
+  if (connection === undefined) {
+    return {
+      success: false,
+      error: "releaseConnectionOwnership needs a socket connection whose ownership it releases",
+    };
+  }
+  const released =
+    state.getDevicePool().releaseMcpSessionOwnership?.(connection, sessionId) ?? false;
+  return { success: true, result: { sessionId, released } };
 }
 
 /**

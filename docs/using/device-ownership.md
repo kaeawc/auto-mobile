@@ -43,9 +43,9 @@ A control call on a held device gets `device_owned_by_other_session` when it:
 - names the holder's session from another connection while the owner is still
   connected.
 
-Naming a session's UUID never takes it over. Once the owner has disconnected (a
-finished `--cli` call, for example), another connection may name the session. A
-device that no session holds takes calls from anyone.
+Naming a session's UUID never takes it over. Once its owner disconnects (a finished
+`--cli` call) or refuses it as `replay-lease-expired`, another connection may
+name the session. A device that no session holds takes calls from anyone.
 
 Other refusals you may meet, and what to do:
 

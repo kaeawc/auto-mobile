@@ -30,7 +30,7 @@ jobs:
   build:
     name: "Build universal prototype agent"
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 35
     outputs:
       sha256: ${{ steps.checksum.outputs.sha256 }}
     steps:

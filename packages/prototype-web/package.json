@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kaeawc/auto-mobile.git",
+    "url": "git+https://github.com/auto-mobile-oss/auto-mobile.git",
     "directory": "packages/prototype-web"
   },
   "files": [

@@ -854,6 +854,12 @@ export class DevicePool {
     return this.parts.connectionSessions.releaseMcpSessionBindings(...args);
   }
 
+  releaseMcpSessionOwnership(
+    ...args: Parameters<PoolOps["releaseMcpSessionOwnership"]>
+  ): ReturnType<PoolOps["releaseMcpSessionOwnership"]> {
+    return this.parts.connectionSessions.releaseMcpSessionOwnership(...args);
+  }
+
   isSessionOwnedByOtherConnection(
     ...args: Parameters<PoolOps["isSessionOwnedByOtherConnection"]>
   ): ReturnType<PoolOps["isSessionOwnedByOtherConnection"]> {

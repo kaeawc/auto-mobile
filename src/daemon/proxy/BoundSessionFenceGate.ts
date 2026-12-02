@@ -33,6 +33,7 @@ export interface BoundSessionFenceGatePort {
     | "pendingSessionLosses"
     | "daemonIdleReports"
     | "otherHeldSessions"
+    | "claimableSessions"
   >;
   readonly pendingHeldSessionPlatformLosses: Map<string, PendingHeldSessionLoss>;
   readonly ownedDeviceSessions: ReadonlySet<string>;
@@ -61,6 +62,8 @@ export interface BoundSessionFenceGatePort {
   currentHandover(sessionUuid: string, record: StallHandoverRecord): LivenessHandover;
   outsideBoundSessionError(boundSessionUuid: string, sessionUuid: string): Error;
   dropHeldSession(sessionUuid: string, keepHandover?: boolean): void;
+  /** Give the daemon back this connection's ownership of a session fenced on the proxy's clock. */
+  releaseConnectionOwnership(sessionUuid: string): void;
   forgetSessionLivenessState(sessionUuid: string, keepHandover?: boolean): void;
   invalidateCache(): void;
   clearBoundSessionUuid(): void;
@@ -603,7 +606,17 @@ export class BoundSessionFenceGate {
    * through noteDaemonIdleEvidence, then the CLI closes without another tool call.
    */
   retireIdleBinding(sessionUuid: string): void {
-    this.fenceBoundSessionUuid(sessionUuid, this.idleSessionReleaseReason(sessionUuid));
+    const reason = this.idleSessionReleaseReason(sessionUuid);
+    // Only this proxy judged an adopted session idle (#19492): one named in args, which it never
+    // heartbeats, so the daemon keeps it under its own policy (a CLI session's idle window) and
+    // keeps refusing every other caller as foreign to this still-connected owner. A session this
+    // proxy claims ends through its heartbeat lease once the keeper stops, and keeps this
+    // connection as its owner until then, as a host stall's credit expects (#11992).
+    const adopted = !this.port.state.claimableSessions.has(sessionUuid);
+    this.fenceBoundSessionUuid(sessionUuid, reason);
+    if (reason === REPLAY_LEASE_EXPIRED_REASON && adopted) {
+      this.port.releaseConnectionOwnership(sessionUuid);
+    }
   }
 
   idleSessionReleaseReason(sessionUuid: string): string {

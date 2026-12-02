@@ -89,6 +89,7 @@ export interface ProxyCollaboratorsPort {
   ): DaemonBuildMismatchError;
   recordHeldSessionTerminalLoss(...args: Parameters<HeldSessionLosses["recordTerminalLoss"]>): void;
   dropHeldSession(sessionUuid: string, keepHandover?: boolean, keepNotFoundHistory?: boolean): void;
+  releaseConnectionOwnership(sessionUuid: string): void;
   ensureConnected(): Promise<void>;
   throwIfBoundSessionFenced(allowReleasedSession?: boolean, namedSessionUuid?: string): void;
   boundSessionExpiredError(namedSessionUuid?: string): DaemonBoundSessionExpiredError;
@@ -631,6 +632,7 @@ export class ProxyCollaborators {
       currentHandover: (...args) => this.port.currentHandover(...args),
       outsideBoundSessionError: (...args) => new SessionOutsideBoundSessionError(...args),
       dropHeldSession: (...args) => this.port.dropHeldSession(...args),
+      releaseConnectionOwnership: (...args) => this.port.releaseConnectionOwnership(...args),
       forgetSessionLivenessState: (...args) => this.port.forgetSessionLivenessState(...args),
       invalidateCache: () => this.port.invalidateCache(),
       clearBoundSessionUuid: () => this.port.clearBoundSessionUuid(),

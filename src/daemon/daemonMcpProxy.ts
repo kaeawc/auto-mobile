@@ -635,6 +635,8 @@ export class DaemonMcpProxy {
       recordHeldSessionTerminalLoss: (...args) =>
         this.toolRouting.recordHeldSessionTerminalLoss(...args),
       dropHeldSession: (...args) => this.sessionOwnership.dropHeldSession(...args),
+      releaseConnectionOwnership: (...args) =>
+        this.sessionOwnership.releaseConnectionOwnership(...args),
       ensureConnected: (...args) => this.ensureConnected(...args),
       throwIfBoundSessionFenced: (...args) => this.toolRouting.throwIfBoundSessionFenced(...args),
       boundSessionExpiredError: (...args) => this.toolRouting.boundSessionExpiredError(...args),

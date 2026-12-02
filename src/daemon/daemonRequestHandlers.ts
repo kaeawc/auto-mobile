@@ -35,6 +35,7 @@ import {
   DAEMON_HEARTBEAT_METHOD,
   DAEMON_RELEASE_SESSION_METHOD,
   DAEMON_TOKEN_OWNED_SESSIONS_METHOD,
+  DAEMON_RELEASE_CONNECTION_OWNERSHIP_METHOD,
   DAEMON_RELEASE_LIVENESS_OWNERSHIP_METHOD,
   DAEMON_REGISTER_SESSION_METHOD,
   DAEMON_LIST_DEVICE_SESSIONS_METHOD,
@@ -74,6 +75,7 @@ import {
 } from "./daemonRequestHandlersParts/sessionReporting";
 import { handleRegisterSession } from "./daemonRequestHandlersParts/registration";
 import {
+  handleReleaseConnectionOwnership,
   handleReleaseLivenessOwnership,
   handleTokenOwnedSessions,
   handleHeartbeat,
@@ -181,6 +183,7 @@ const INITIALIZED_DAEMON_METHOD_HANDLERS: ReadonlyMap<string, InitializedDaemonM
     ...BROKER_DAEMON_METHOD_HANDLERS,
     [DAEMON_REGISTER_SESSION_METHOD, handleRegisterSession],
     [DAEMON_RELEASE_LIVENESS_OWNERSHIP_METHOD, handleReleaseLivenessOwnership],
+    [DAEMON_RELEASE_CONNECTION_OWNERSHIP_METHOD, handleReleaseConnectionOwnership],
     [DAEMON_HEARTBEAT_METHOD, handleHeartbeat],
     [DAEMON_TOKEN_OWNED_SESSIONS_METHOD, handleTokenOwnedSessions],
     [

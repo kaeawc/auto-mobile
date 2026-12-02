@@ -293,9 +293,16 @@ const listRenderer =
       "align-self": "stretch",
       ...(horizontal ? {} : { flex: "1 1 auto", "min-height": "0" }),
     });
+    // A vertical lazy list measures each row against an unbounded height, as a scroll does.
+    const unbounded = horizontal ? {} : { unboundedHeight: true };
     const inner = kit.child(scope, {
       inBox: false,
-      style: { ...scope.style, parentAxis: horizontal ? "row" : "column", weightsChildren: false },
+      style: {
+        ...scope.style,
+        parentAxis: horizontal ? "row" : "column",
+        weightsChildren: false,
+        ...unbounded,
+      },
     });
     const cap = typeof node.maxItems === "number" ? node.maxItems : Number.POSITIVE_INFINITY;
     let rows = 0;

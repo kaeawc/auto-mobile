@@ -74,13 +74,16 @@ export function sheetOpen(node: Raw, scope: WebRenderScope): boolean {
   return scope.condition.state[when.key] === when.equals;
 }
 
-/** Drawn at the window, not in its parent: no grid cell, and no inset an ancestor consumed. */
+/**
+ * Drawn at the window, not in its parent: no grid cell, no inset an ancestor consumed, and the
+ * window's bounded height even when the layer is declared inside a vertical scroll.
+ */
 export function hoistedScope(scope: WebRenderScope): WebRenderScope {
   return {
     ...scope,
     inBox: false,
     consumedInsets: [],
-    style: { ...scope.style, parentAxis: COLUMN, weightsChildren: false },
+    style: { ...scope.style, parentAxis: COLUMN, weightsChildren: false, unboundedHeight: false },
   };
 }
 

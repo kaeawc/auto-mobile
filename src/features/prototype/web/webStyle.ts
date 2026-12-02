@@ -286,11 +286,13 @@ function zeroStyle(css: Css, dropGap: unknown) {
 }
 
 /**
- * Applied after the authored bounds. A taking child grows from a zero basis, so it gets exactly
- * the height its earlier siblings left, down to its authored `minHeight` (else 0). A zeroed child
- * is measured against no height, as Compose's Column measures a sibling after a `fillMaxHeight`
- * child: `zero` beats both bounds, its vertical padding and border sit inside the zero height (see
- * columnZeroedBlock), its content is clipped, and a later sibling takes back the gap before it.
+ * Applied after the authored bounds. A taking child is the column's lone grower and may shrink
+ * below its content down to its authored `minHeight` (else 0), so it gets exactly the height its
+ * earlier siblings left; its content basis keeps it at its content height where CSS cannot resolve
+ * the column's height. A zeroed child is measured against no height, as Compose's Column measures
+ * a sibling after a `fillMaxHeight` child: `zero` beats both bounds, its vertical padding and
+ * border sit inside the zero height (see columnZeroedBlock), it paints nothing (its shadow
+ * included), and a later sibling takes back the gap before it.
  */
 function columnMeasureStyle(css: Css, style: Raw, context: WebStyleContext) {
   const measure = record(style[COLUMN_MEASURE_KEY]);
@@ -298,7 +300,7 @@ function columnMeasureStyle(css: Css, style: Raw, context: WebStyleContext) {
     return;
   }
   if (measure.take === true) {
-    css.flex = "1 1 0";
+    css.flex = "1 1 auto";
     if (typeof style.minHeight !== "number") {
       css[MIN_HEIGHT] = "0";
     }
@@ -308,6 +310,7 @@ function columnMeasureStyle(css: Css, style: Raw, context: WebStyleContext) {
     css[MIN_HEIGHT] = "0";
     css[MAX_HEIGHT] = "0px";
     css.overflow = "hidden";
+    css.visibility = "hidden";
     if (typeof measure.dropGap === "number" && measure.dropGap > 0) {
       css["margin-top"] = px(-measure.dropGap);
     }

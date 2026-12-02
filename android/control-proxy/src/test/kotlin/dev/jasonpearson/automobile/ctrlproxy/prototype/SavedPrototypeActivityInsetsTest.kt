@@ -12,7 +12,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,8 +36,10 @@ class SavedPrototypeActivityInsetsTest {
   fun configure() {
     SavedPrototypeActivityDependencies.store = { store }
     SavedPrototypeActivityDependencies.isUserUnlocked = { true }
-    SavedPrototypeActivityDependencies.ioDispatcher = Dispatchers.Unconfined
-    SavedPrototypeActivityDependencies.flushScope = CoroutineScope(Dispatchers.Unconfined)
+    // Unconfined, as in SavedPrototypeActivityTest: loading and flushing finish inside waitForIdle.
+    val unconfined = UnconfinedTestDispatcher()
+    SavedPrototypeActivityDependencies.ioDispatcher = unconfined
+    SavedPrototypeActivityDependencies.flushScope = CoroutineScope(unconfined)
     SavedPrototypeActivityDependencies.clock = { 42L }
     SavedPrototypeEvents.reset()
     store.stored["panel"] = savedPrototypeFixture()

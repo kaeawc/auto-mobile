@@ -48,6 +48,11 @@ export interface WebStyleContext {
    * descendants inherit it), so a row is not bounded to its parent's width there.
    */
   readonly unboundedWidth?: boolean;
+  /**
+   * Inside a vertical scroll, where Compose measures content against an unbounded height (and
+   * descendants inherit it), so a column has no remaining height to hand out in order there.
+   */
+  readonly unboundedHeight?: boolean;
   /** The spec's theme.typography, applied to every type-scale role as the native theme does. */
   readonly typography?: { readonly scale: number; readonly fontFamily?: string };
   /** The system text size (Android font scale, iOS Dynamic Type); absent at the default size. */
@@ -89,6 +94,24 @@ export const ROW_MEASURE_KEY = "webRowMeasure";
  * is bounded to its parent's width, as a Compose Row's max is, and to any authored `maxWidth`.
  */
 export const ROW_BOUND_KEY = "webRowBound";
+
+/**
+ * A style key the web renderer adds to a column's children, never authored: how CSS flex
+ * approximates Compose's sequential Column measure around a child that fills the height (see
+ * webColumnMeasure.ts).
+ */
+export const COLUMN_MEASURE_KEY = "webColumnMeasure";
+
+/**
+ * A column child's measure hint: `take` makes it the column's lone grower, `zero` measures it
+ * against no height, and `dropGap` is the column's spacing a zeroed sibling after the grower takes
+ * back, as Compose's Column spaces a child only by as much height as is left.
+ */
+export interface ColumnMeasure {
+  readonly take?: true;
+  readonly zero?: true;
+  readonly dropGap?: number;
+}
 
 /**
  * A style key the web renderer adds to a column's children, never authored: the tallest that
@@ -259,6 +282,51 @@ function zeroStyle(css: Css, dropGap: unknown) {
   css[MAX_WIDTH] = "0px";
   if (typeof dropGap === "number" && dropGap > 0) {
     css["margin-inline-start"] = px(-dropGap);
+  }
+}
+
+/**
+ * Applied after the authored bounds. A taking child grows from a zero basis, so it gets exactly
+ * the height its earlier siblings left, down to its authored `minHeight` (else 0). A zeroed child
+ * is measured against no height, as Compose's Column measures a sibling after a `fillMaxHeight`
+ * child: `zero` beats both bounds, its vertical padding and border sit inside the zero height (see
+ * columnZeroedBlock), its content is clipped, and a later sibling takes back the gap before it.
+ */
+function columnMeasureStyle(css: Css, style: Raw, context: WebStyleContext) {
+  const measure = record(style[COLUMN_MEASURE_KEY]);
+  if (context.parentAxis !== "column" || !measure) {
+    return;
+  }
+  if (measure.take === true) {
+    css.flex = "1 1 0";
+    if (typeof style.minHeight !== "number") {
+      css[MIN_HEIGHT] = "0";
+    }
+  }
+  if (measure.zero === true) {
+    css.flex = "0 0 0";
+    css[MIN_HEIGHT] = "0";
+    css[MAX_HEIGHT] = "0px";
+    css.overflow = "hidden";
+    if (typeof measure.dropGap === "number" && measure.dropGap > 0) {
+      css["margin-top"] = px(-measure.dropGap);
+    }
+  }
+}
+
+/**
+ * A zeroed column child's vertical padding and border sit inside its zero height, as Android sizes
+ * the node before its padding. CSS cannot shrink a box below its padding and border, so they are
+ * dropped on that axis to keep the box at 0 tall.
+ */
+function columnZeroedBlock(css: Css, style: Raw, context: WebStyleContext) {
+  if (context.parentAxis !== "column" || record(style[COLUMN_MEASURE_KEY])?.zero !== true) {
+    return;
+  }
+  css["padding-top"] = "0px";
+  css["padding-bottom"] = "0px";
+  if (css.border !== undefined) {
+    css["border-block-width"] = "0px";
   }
 }
 
@@ -493,6 +561,7 @@ function sizeStyle(css: Css, style: Raw, context: WebStyleContext) {
   rowBoundStyle(css, style, context, pinnedAxis);
   // After the bound: a nested row its parent row measures against no width stays at zero.
   rowMeasureStyle(css, style, context);
+  columnMeasureStyle(css, style, context);
   if (typeof style.aspectRatio === "number") {
     css[ASPECT_RATIO] = String(style.aspectRatio);
     aspectRatioFill(css, style, style.aspectRatio, context);
@@ -636,6 +705,7 @@ export function nodeCss(style: unknown, context: WebStyleContext): Css {
     sizeStyle(css, raw, context);
     boxStyle(css, raw, context);
     rowZeroedInline(css, raw, context);
+    columnZeroedBlock(css, raw, context);
   }
   return css;
 }
@@ -697,7 +767,18 @@ export function containerChildStyle(
     parentAxis,
     weightsChildren: parentAxis !== undefined && WEIGHTING_PARENTS.has(node.type),
     unboundedWidth: scope.style.unboundedWidth === true && !boundsOwnWidth(node.style),
+    unboundedHeight: scope.style.unboundedHeight === true && !boundsOwnHeight(node.style),
   };
+}
+
+/**
+ * Whether a node's own dp `height` or `maxHeight` gives its content a finite max height, as
+ * Compose's `Modifier.height` and `heightIn` do even under an unbounded (vertically scrolling)
+ * height.
+ */
+export function boundsOwnHeight(style: unknown): boolean {
+  const raw = record(style);
+  return typeof record(raw?.height)?.dp === "number" || typeof raw?.maxHeight === "number";
 }
 
 /**
@@ -709,11 +790,14 @@ export function boundsOwnWidth(style: unknown): boolean {
   return typeof record(raw?.width)?.dp === "number" || typeof raw?.maxWidth === "number";
 }
 
-/** What a scroll's child sees: the scroll's axis, and an unbounded width when it scrolls across. */
+/**
+ * What a scroll's child sees: the scroll's axis, and an unbounded width when it scrolls across or
+ * an unbounded height when it scrolls down.
+ */
 export function scrollChildStyle(scope: ContainerScope, node: Raw): WebStyleContext {
   const horizontal = node.axis === "horizontal";
   const inner = containerChildStyle(scope, node, horizontal ? "row" : "column");
-  return horizontal ? { ...inner, unboundedWidth: true } : inner;
+  return horizontal ? { ...inner, unboundedWidth: true } : { ...inner, unboundedHeight: true };
 }
 
 /** A row or column's flex layout: direction, arrangement, spacing and cross-axis alignment. */

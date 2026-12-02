@@ -90,12 +90,14 @@ import {
 import { fieldChrome, splitParentFacing } from "./webFieldChrome";
 import {
   contentHeightBound,
+  inFlow,
   rowFillAxes,
   rowMeasured,
   rowRepeatMeasured,
   scrollChildPatch,
 } from "./webRowAspect";
 import { repeatInstanceChildren, withColumnHeights } from "./webIncomingHeight";
+import { columnSequentialChildren } from "./webColumnMeasure";
 
 /** A node the web renderer drew as a labelled placeholder instead of its real content. */
 export interface UnsupportedWebNode {
@@ -458,13 +460,50 @@ const line =
       axis === "row" && node.repeat !== undefined
         ? rowRepeatMeasured(node, path, rowScopes(node, inner).map(prepareIn), bounds)
         : undefined;
-    const rowed = repeated?.node ?? rowMeasured(node, path, prepareIn(inner), bounds);
+    const rowed =
+      repeated?.node ??
+      (axis === "row"
+        ? rowMeasured(node, path, prepareIn(inner), bounds)
+        : columnMeasured(node, inner, path));
     const { attrs, style } = base(rowed, scope, lineCss(axis, rowed.style));
     const kids = repeated
       ? instanceChildren(rowed, inner, path, repeated.instances)
       : children(rowed, inner, path);
     return el("div", { attrs, style }, kids);
   };
+
+/**
+ * A column with its children measured in order, as Compose's Column measures them (see
+ * columnSequentialChildren). Only under a bounded height, where a filling child has height left to
+ * take, and only on Android: SwiftUI's VStack shares the height with its flexible siblings
+ * instead. A repeat column's children are one template, so they stay as authored.
+ */
+function columnMeasured(node: Raw, inner: WebRenderScope, path: string): Raw {
+  if (
+    inner.style.platform === "ios" ||
+    inner.style.unboundedHeight === true ||
+    node.repeat !== undefined ||
+    !Array.isArray(node.children)
+  ) {
+    return node;
+  }
+  const entries: unknown[] = node.children;
+  const prepare = inFlow(prepareIn(inner));
+  const children = entries.map((entry, index) => {
+    const at = `${path}.children[${index}]`;
+    return {
+      node: prepare(entry, at),
+      fillsHeight: childFillAxes(entry, inner, at).includes("height"),
+    };
+  });
+  const spacing = record(node.style)?.spacing;
+  const measured = columnSequentialChildren(
+    entries,
+    children,
+    typeof spacing === "number" ? spacing : 0,
+  );
+  return measured === entries ? node : { ...node, children: measured };
+}
 
 /** A repeated row's measured instances, each drawn in its own repeat scope. */
 function instanceChildren(

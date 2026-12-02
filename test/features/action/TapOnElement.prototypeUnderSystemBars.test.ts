@@ -51,6 +51,8 @@ function bottomBarInsets(bottom: number, tappableBottom?: number): ObservationIn
 interface Scenario {
   /** The captured control is rendered by the prototype window (otherwise by the app). */
   prototypeOwnsControl: boolean;
+  /** Another window that renders the captured control instead of the main (app) tree. */
+  ownerWindow?: { type: number; packageName: string };
   /** An own prototype window is on screen at all. */
   prototypeShown?: boolean;
   /** Typed insets; omitted means the capture carries no per-bar visibility. */
@@ -87,6 +89,15 @@ function createCommand(scenario: Scenario) {
         },
       ]
     : [];
+  if (scenario.ownerWindow) {
+    hierarchy.windows.push({
+      id: 3,
+      ...scenario.ownerWindow,
+      bounds: screen,
+      hierarchy: capturedRoot,
+    });
+    hierarchy.hierarchy = {};
+  }
   if (scenario.prototypeOwnsControl) {
     // The prototype window renders the control; the main (app) tree no longer does.
     hierarchy.hierarchy = {};
@@ -128,28 +139,18 @@ describe("Android tapOn under a system bar while an AutoMobile prototype is show
     expect(service.getTapHistory()).toEqual([]);
   });
 
-  test("a control that is not the prototype's is never refused, whatever the prototype covers", async () => {
+  test("a control that is not the prototype's never gets the prototype refusal, whatever the prototype covers", async () => {
     const { command, service } = createCommand({
       prototypeOwnsControl: false,
       prototypeShown: true,
-      insets: barInsets(1500),
-      legacyTop: 1500,
+      insets: barInsets(2000),
+      legacyTop: 2000,
     });
     const result = await command.execute({ action: "tap", text: "Disabled" });
-    expect(result.success).toBe(true);
-    expect(service.getTapHistory()).toEqual([{ x: 517, y: 1479, duration: 10 }]);
-  });
-
-  test("the same point taps normally when no own prototype window is shown", async () => {
-    const { command, service } = createCommand({
-      prototypeOwnsControl: false,
-      prototypeShown: false,
-      insets: barInsets(1500),
-      legacyTop: 1500,
-    });
-    const result = await command.execute({ action: "tap", text: "Disabled" });
-    expect(result.success).toBe(true);
-    expect(service.getTapHistory()).toEqual([{ x: 517, y: 1479, duration: 10 }]);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("covered by the status bar");
+    expect(result.error).not.toContain("safeAreaPadding");
+    expect(service.getTapHistory()).toEqual([]);
   });
 
   test("a prototype control inside the safe area taps normally", async () => {
@@ -248,5 +249,97 @@ describe("Android tapOn under a system bar while an AutoMobile prototype is show
     expect(refused.success).toBe(false);
     expect(refused.error).toContain("under the navigation bar");
     expect(buttons.service.getTapHistory()).toEqual([]);
+  });
+});
+
+// The captured control spans y 1416-1542, its matched label y 1455-1504; both centre on (517, 1479).
+describe("Android tapOn on an app control under a system bar (#18901)", () => {
+  async function tap(scenario: Omit<Scenario, "prototypeOwnsControl">) {
+    const { command, service } = createCommand({ prototypeOwnsControl: false, ...scenario });
+    const result = await command.execute({ action: "tap", text: "Disabled" });
+    return { result, taps: service.getTapHistory() };
+  }
+
+  test("a control wholly under the visible status bar fails instead of reporting a tap the bar takes", async () => {
+    const { result, taps } = await tap({ insets: barInsets(2000), legacyTop: 2000 });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("covered by the status bar");
+    expect(result.error).toContain("insets");
+    expect(taps).toEqual([]);
+  });
+
+  test("a control partly under the status bar is tapped in its reachable part", async () => {
+    const { result, taps } = await tap({ insets: barInsets(1490), legacyTop: 1490 });
+    expect(result.success).toBe(true);
+    expect(result.warnings).toBeUndefined();
+    // The point moves into the part of the matched label (y 1455-1504) below the bar.
+    expect(taps).toEqual([{ x: 517, y: Math.floor((1490 + 1504) / 2), duration: 10 }]);
+  });
+
+  test("a control below the status bar taps at its centre", async () => {
+    const { result, taps } = await tap({ insets: barInsets(136), legacyTop: 136 });
+    expect(result.success).toBe(true);
+    expect(result.warnings).toBeUndefined();
+    expect(taps).toEqual([{ x: 517, y: 1479, duration: 10 }]);
+  });
+
+  test("a hidden status bar does not count, only the visible insets do", async () => {
+    const { result, taps } = await tap({ insets: barInsets(0, 2000), legacyTop: 2000 });
+    expect(result.success).toBe(true);
+    expect(taps).toEqual([{ x: 517, y: 1479, duration: 10 }]);
+  });
+
+  test("without window-metrics insets the tap is unchanged", async () => {
+    const legacy = await tap({ legacyTop: 2000 });
+    expect(legacy.result.success).toBe(true);
+    expect(legacy.result.warnings).toBeUndefined();
+    expect(legacy.taps).toEqual([{ x: 517, y: 1479, duration: 10 }]);
+    mock.restore();
+    clientSpy = spyOn(AndroidCtrlProxyClient, "getInstance");
+
+    // API 24-29 report resource dimensions, which cannot say whether the bar is showing.
+    const fallback = await tap({
+      insets: { ...barInsets(2000), source: "android-resource-fallback" },
+      legacyTop: 2000,
+    });
+    expect(fallback.result.success).toBe(true);
+    expect(fallback.taps).toEqual([{ x: 517, y: 1479, duration: 10 }]);
+  });
+
+  test("a control in a SystemUI window is never judged against the bars", async () => {
+    const { result, taps } = await tap({
+      ownerWindow: { type: 3, packageName: "com.android.systemui" },
+      insets: barInsets(2000),
+      legacyTop: 2000,
+    });
+    expect(result.success).toBe(true);
+    expect(taps).toEqual([{ x: 517, y: 1479, duration: 10 }]);
+  });
+
+  test("a control in another app's application window is judged", async () => {
+    const { result, taps } = await tap({
+      ownerWindow: { type: 1, packageName: "com.example.dialog" },
+      insets: barInsets(2000),
+      legacyTop: 2000,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("covered by the status bar");
+    expect(taps).toEqual([]);
+  });
+
+  test("a three-button navigation bar over the whole control refuses it; the gesture bar does not", async () => {
+    // A bottom bar tall enough to cover the whole control.
+    const barHeight = 2400 - 1416 + 1;
+    const buttons = await tap({ insets: bottomBarInsets(barHeight, barHeight), legacyTop: 0 });
+    expect(buttons.result.success).toBe(false);
+    expect(buttons.result.error).toContain("covered by the navigation bar");
+    expect(buttons.taps).toEqual([]);
+    mock.restore();
+    clientSpy = spyOn(AndroidCtrlProxyClient, "getInstance");
+
+    const gesture = await tap({ insets: bottomBarInsets(barHeight, 0), legacyTop: 0 });
+    expect(gesture.result.success).toBe(true);
+    expect(gesture.result.warnings).toBeUndefined();
+    expect(gesture.taps).toEqual([{ x: 517, y: 1479, duration: 10 }]);
   });
 });

@@ -13,6 +13,9 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.jasonpearson.automobile.protocol.PrototypeAction
 import dev.jasonpearson.automobile.protocol.PrototypeButtonNode
@@ -132,6 +135,27 @@ class SavedPrototypeActivityTest {
     assertNotNull(root(activity).find("saved-node"))
     assertFalse(activity.isFinishing)
     assertEquals(listOf("panel"), store.loadCalls)
+  }
+
+  @Test
+  fun `saved content starts below the status bar the activity draws under`() {
+    // #18901: a 128 px status bar took the tap aimed at a top-row button's centre.
+    val activity = launch()
+    val view = checkNotNull(composeView(activity.window.decorView))
+    val savedTop = { checkNotNull(root(activity).find("saved-node")).boundsInRoot.top }
+    assertTrue("Without insets the content starts at the top", savedTop() < 128f)
+
+    val statusBar = Insets.of(0, 128, 0, 0)
+    ViewCompat.dispatchApplyWindowInsets(
+      view,
+      WindowInsetsCompat.Builder()
+        .setInsets(WindowInsetsCompat.Type.statusBars(), statusBar)
+        .setVisible(WindowInsetsCompat.Type.statusBars(), true)
+        .build(),
+    )
+    compose.waitForIdle()
+
+    assertTrue("Content must start below the status bar, was ${savedTop()}", savedTop() >= 128f)
   }
 
   @Test

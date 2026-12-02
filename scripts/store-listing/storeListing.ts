@@ -328,3 +328,48 @@ export function checkDocsSiteUrls(files: ListingFiles, site: DocsSite): Finding[
   });
   return findings;
 }
+
+/** Docs-site path of the terms of use users accept before their first share (#19269). */
+export const TERMS_OF_USE_PAGE = "protoviewer/terms/";
+
+/** App sources that link the published terms of use; each must carry its URL as a string literal. */
+export const TERMS_OF_USE_APP_SOURCES = [
+  "android/protoviewer/src/main/kotlin/dev/jasonpearson/automobile/protoviewer/TermsOfUse.kt",
+  "ios/prototype-agent/Sources/AutoMobilePrototypeAgentCore/PrototypeTermsOfUse.swift",
+] as const;
+
+const REVIEW_NOTES = "ios/review_information/notes.txt";
+
+export function termsOfUseUrl(siteUrl: string): string {
+  return `${siteUrl.endsWith("/") ? siteUrl : `${siteUrl}/`}${TERMS_OF_USE_PAGE}`;
+}
+
+/** The docs site builds the terms of use, and the App Review notes name them. */
+export function checkTermsOfUse(files: ListingFiles, site: DocsSite): Finding[] {
+  const url = termsOfUseUrl(site.url);
+  const findings: Finding[] = [];
+  const candidates = docsPageCandidates(url, site.url) ?? [];
+  if (!candidates.some((candidate) => site.hasPage(candidate))) {
+    findings.push({
+      path: REVIEW_NOTES,
+      message: `no docs page builds the terms of use (${url}); expected docs/${candidates.join(" or docs/")}`,
+    });
+  }
+  if (!(files.get(REVIEW_NOTES) ?? "").includes(url)) {
+    findings.push({
+      path: REVIEW_NOTES,
+      message: `must name the terms of use users accept before sharing (${url})`,
+    });
+  }
+  return findings;
+}
+
+/** Both apps link the same published terms; paths are repository-relative. */
+export function checkAppTermsUrls(
+  url: string,
+  sources: ReadonlyMap<string, string | undefined>,
+): Finding[] {
+  return TERMS_OF_USE_APP_SOURCES.filter((path) => !sources.get(path)?.includes(`"${url}"`)).map(
+    (path) => ({ path, message: `must link the published terms of use "${url}"` }),
+  );
+}

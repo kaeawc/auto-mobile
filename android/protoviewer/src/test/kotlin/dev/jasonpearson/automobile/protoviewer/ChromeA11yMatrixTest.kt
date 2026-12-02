@@ -289,6 +289,9 @@ class ChromeA11yMatrixTest {
     for (cell in cells()) {
       render(cell, "reset") { ResetConfirmation({}, {}) }
       assertChrome(cell)
+      // The read-terms link sits below the body text, inside the dialog's scrolling content.
+      render(cell, "terms") { TermsDialog({}, {}, {}) }
+      assertChrome(cell, scroll = true)
       val messages =
         listOf(R.string.loading, R.string.import_interrupted, R.string.import_unavailable)
       for (message in messages) {

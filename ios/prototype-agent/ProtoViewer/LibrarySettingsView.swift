@@ -56,6 +56,8 @@ struct LibrarySettingsView: View {
                         .accessibilityIdentifier("open-licenses")
                     Link("Security policy", destination: protoViewerSecurityPolicyURL)
                         .accessibilityIdentifier("open-security-policy")
+                    Link("Terms of use", destination: PrototypeTermsOfUse.url)
+                        .accessibilityIdentifier("open-terms")
                 }
             }
             .readableContentWidth()

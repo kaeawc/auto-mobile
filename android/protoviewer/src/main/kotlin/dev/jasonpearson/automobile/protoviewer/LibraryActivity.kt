@@ -60,6 +60,8 @@ class LibraryActivity : ComponentActivity() {
   private lateinit var networkSettings: NetworkSettings
 
   private var pendingExport: LibraryShareExport? by mutableStateOf(null)
+  /** The entry the user tried to share before accepting the terms of use (#19269). */
+  private var pendingTerms: LibraryEntry? by mutableStateOf(null)
   private var sharedName: String? = null
   private var preparingShare = false
   private val shareLauncher =
@@ -108,6 +110,7 @@ class LibraryActivity : ComponentActivity() {
           },
           openLicenses = { startActivity(Intent(this, LicensesActivity::class.java)) },
           openSecurityPolicy = { actionFailed = !launchSecurityPolicy(this) },
+          openTerms = { actionFailed = !launchTermsOfUse(this) },
           openContact = {
             actionFailed = !launchReport(this, getString(R.string.contact_subject), "")
           },
@@ -115,8 +118,23 @@ class LibraryActivity : ComponentActivity() {
         pendingExport?.let { exported ->
           ShareWarningDialog(exported, send = { send(exported) }, cancel = ::cancelShare)
         }
+        PendingTermsDialog()
       }
     }
+  }
+
+  @Composable
+  private fun PendingTermsDialog() {
+    val entry = pendingTerms ?: return
+    TermsDialog(
+      read = { actionFailed = !launchTermsOfUse(this) },
+      accept = {
+        pendingTerms = null
+        services.terms.accept()
+        share(entry)
+      },
+      cancel = { pendingTerms = null },
+    )
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -157,6 +175,10 @@ class LibraryActivity : ComponentActivity() {
 
   private fun share(entry: LibraryEntry) {
     if (preparingShare || sharedName != null || pendingExport != null) return
+    if (!services.terms.accepted()) {
+      pendingTerms = entry
+      return
+    }
     preparingShare = true
     lifecycleScope.launch {
       var abandoned: LibraryShareExport? = null
@@ -252,6 +274,7 @@ internal fun LibraryScreen(
   openLicenses: () -> Unit = {},
   openSecurityPolicy: () -> Unit = {},
   openContact: () -> Unit = {},
+  openTerms: () -> Unit = {},
 ) {
   LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
     item {
@@ -286,6 +309,12 @@ internal fun LibraryScreen(
           Modifier.fillMaxWidth().testTag("open-security-policy").clickable {
             openSecurityPolicy()
           },
+      )
+    }
+    item {
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.terms_of_use)) },
+        modifier = Modifier.fillMaxWidth().testTag("open-terms").clickable { openTerms() },
       )
     }
     item {
@@ -491,6 +520,29 @@ internal fun ShareWarningDialog(
       )
     },
     confirmButton = { TextButton(onClick = send) { Text(stringResource(R.string.share)) } },
+    dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) } },
+  )
+}
+
+/** One-time acceptance of the terms of use before the first share (#19269). */
+@Composable
+internal fun TermsDialog(read: () -> Unit, accept: () -> Unit, cancel: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = cancel,
+    title = { Text(stringResource(R.string.terms_title)) },
+    text = {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        Text(stringResource(R.string.terms_body))
+        TextButton(modifier = Modifier.testTag("read-terms"), onClick = read) {
+          Text(stringResource(R.string.terms_read))
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(modifier = Modifier.testTag("accept-terms"), onClick = accept) {
+        Text(stringResource(R.string.terms_accept))
+      }
+    },
     dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) } },
   )
 }

@@ -40,8 +40,9 @@ position: ProtoViewer is a viewer for design prototypes the user authors, not a 
 - The Local Network prompt appears only after that switch is turned on and confirmed.
 - Received prototypes have Report (a mail draft to the published contact) and Hide on both apps.
   Android also blocks a link host (App Store 1.2, Play User Generated Content).
-- Neither app has terms of use or an acceptance step yet. Play User Generated Content requires
-  users to accept terms before they create or upload content (#19269).
+- Both apps ask the user to accept the [terms of use](../protoviewer/terms.md) once, before their
+  first share, and link them from Settings (Play User Generated Content). Importing needs no
+  acceptance.
 - The library is empty on first launch. There is no bundled sample gallery, and the listing must not
   claim one (decision in the [ProtoViewer design record](../devlog/2026-10-20-protoviewer-design.md)).
 

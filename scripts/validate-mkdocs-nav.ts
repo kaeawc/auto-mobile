@@ -43,6 +43,7 @@ const EXCLUDED_FILES = new Set([
   // Store-required ProtoViewer URLs, linked from the store listing.
   "protoviewer/privacy.md",
   "protoviewer/support.md",
+  "protoviewer/terms.md",
 ]);
 // Copied files mirror root documents (lychee/deploy copy CHANGELOG.md into
 // docs/), so their release-note text, which can legitimately mention "TODOs",

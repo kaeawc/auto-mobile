@@ -99,6 +99,16 @@ so only Android offers Block.
   On Android the library shows the same contact in a "Report a problem" row; on iOS that row is in
   Settings. When no mail app opens, iOS shows the address instead.
 
+**Terms of use** (Play UGC). Share waits until the user accepts the published
+[terms of use](../protoviewer/terms.md); importing never asks. Each app stores the accepted terms
+version locally (Android shared preferences `terms`, iOS user defaults `accepted_terms_version`).
+Share is accepted when the stored version is at least the app's current version, so raising it
+asks again before the next share. Android shows an acceptance dialog before preparing the export;
+iOS puts **Accept and share** and **Read the terms of use** in the share confirmation. Both list
+**Terms of use** in Settings. The store-listing check requires the docs page, its URL in the App
+Review notes, and the same URL in both apps
+([decision](../devlog/2026-12-02-protoviewer-terms-acceptance.md)).
+
 Bundle limits (shared TS/Kotlin/Swift transport contract):
 
 - `BUNDLE_MAX_ENTRIES = 36`: two JSON files + the asset contract's 32 assets + two fonts headroom;

@@ -15,7 +15,7 @@ child's text or field hint. A child that is its own tap target or a scroll conta
 count. A row with no such label carries `unlabeled: true`.
 
 `clipped: true` marks a row that is less than half visible. The rest is outside its scroll
-container, under the keyboard, or (on iOS) off screen. Pick another row, or scroll it into view
+container, under the keyboard or the app bar, or (on iOS) off screen. Pick another row, or scroll it into view
 first.
 
 When rows share an `elementId` or label, pass the row's `index` to `tapOn`. The `index` follows

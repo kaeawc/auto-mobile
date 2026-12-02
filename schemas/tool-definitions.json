@@ -5843,7 +5843,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -9350,7 +9350,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -15401,7 +15401,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -19219,7 +19219,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -24550,7 +24550,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -30293,7 +30293,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -32987,7 +32987,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -39829,7 +39829,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -43357,7 +43357,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -45815,7 +45815,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -53155,7 +53155,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -55298,7 +55298,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -57471,7 +57471,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -61519,7 +61519,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -64639,7 +64639,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },
@@ -66705,7 +66705,7 @@
               "const": true
             },
             "clipped": {
-              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+              "description": "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
               "type": "boolean",
               "const": true
             },

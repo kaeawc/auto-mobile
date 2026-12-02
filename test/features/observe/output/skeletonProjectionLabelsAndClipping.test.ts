@@ -277,6 +277,90 @@ describe("#19469 clipped actionable rows", () => {
     expect(row(project(hierarchy, viewport).skeleton, "footer")).not.toHaveProperty("clipped");
   });
 
+  // The Contacts editor photo button scrolled under the toolbar (#19469).
+  const toolbar = (children: ViewHierarchyNode[] = []) =>
+    node(
+      {
+        class: "androidx.appcompat.widget.Toolbar",
+        "resource-id": "com.app:id/editor_toolbar",
+        bounds: [0, 150, 1080, 290],
+      },
+      children,
+    );
+  const photo = (bounds: Box) =>
+    node({ "resource-id": "com.app:id/photo", clickable: true, "content-desc": "Photo", bounds });
+
+  test("an Android row mostly under an app bar drawn over its list is clipped", () => {
+    const { skeleton } = project(
+      capture(
+        node({ bounds: SCREEN }, [
+          list(
+            [
+              photo([383, 200, 698, 300]),
+              node({
+                "resource-id": "com.app:id/first_name",
+                clickable: true,
+                text: "First name",
+                bounds: [0, 400, 1080, 500],
+              }),
+            ],
+            [0, 150, 1080, 2400],
+          ),
+          toolbar([
+            node({
+              "resource-id": "com.app:id/save",
+              clickable: true,
+              text: "Save",
+              bounds: [900, 160, 1060, 280],
+            }),
+          ]),
+        ]),
+      ),
+    );
+    expect(row(skeleton, "photo")).toMatchObject({ clipped: true, affordances: ["tap"] });
+    expect(row(skeleton, "first_name")).not.toHaveProperty("clipped");
+    // The app bar's own controls are on top of it, not under it.
+    expect(row(skeleton, "save")).not.toHaveProperty("clipped");
+  });
+
+  test("an Android row below an app bar, or only grazed by one, is not clipped", () => {
+    const { skeleton } = project(
+      capture(
+        node({ bounds: SCREEN }, [
+          list([photo([383, 260, 698, 400])], [0, 150, 1080, 2400]),
+          node({ "resource-id": "com.app:id/top_app_bar", bounds: [0, 150, 1080, 290] }),
+        ]),
+      ),
+    );
+    // 30 of 140 px under the bar: mostly visible.
+    expect(row(skeleton, "photo")).not.toHaveProperty("clipped");
+  });
+
+  test("an app bar in another window, in its own coordinates, does not clip", () => {
+    const panel = {
+      hierarchy: { node: [toolbar()] },
+    } as NonNullable<ViewHierarchyResult["windows"]>[number];
+    const { skeleton } = project(
+      capture(
+        node({ bounds: SCREEN }, [list([photo([383, 200, 698, 300])], [0, 150, 1080, 2400])]),
+        [panel],
+      ),
+    );
+    expect(row(skeleton, "photo")).not.toHaveProperty("clipped");
+  });
+
+  test("a view whose id only starts with toolbar does not clip", () => {
+    const { skeleton } = project(
+      capture(
+        node({ bounds: SCREEN }, [
+          list([photo([383, 200, 698, 300])], [0, 150, 1080, 2400]),
+          node({ "resource-id": "com.app:id/toolbar_shadow_view", bounds: [0, 150, 1080, 290] }),
+        ]),
+      ),
+    );
+    expect(row(skeleton, "photo")).not.toHaveProperty("clipped");
+  });
+
   test("a mostly hidden scroll container is not marked clipped", () => {
     const { skeleton } = project(
       capture(

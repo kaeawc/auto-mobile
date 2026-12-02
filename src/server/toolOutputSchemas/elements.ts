@@ -300,7 +300,7 @@ export const skeletonElementSchema = z
       .literal(true)
       .optional()
       .describe(
-        "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+        "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard or an Android app bar, or (iOS) off screen. Prefer another row, or scroll it into view first.",
       ),
     unlabeled: z
       .literal(true)

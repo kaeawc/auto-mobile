@@ -129,7 +129,7 @@ export interface SkeletonElement {
   occluded?: true;
   /**
    * Less than half of this actionable row is visible: the rest is outside an enclosing scroll
-   * container, under the keyboard, or (iOS) off screen (#19469). Prefer another row or scroll first.
+   * container, under the keyboard or an Android app bar, or (iOS) off screen (#19469). Prefer another row or scroll first.
    */
   clipped?: true;
   /**

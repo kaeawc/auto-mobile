@@ -143,6 +143,66 @@ function scrollAncestorClips(
   return clips;
 }
 
+/** Android View app bar classes: the bar a form or list scrolls under. */
+const APP_BAR_CLASS = /(?:^|\.)(?:Material)?(?:Toolbar|AppBarLayout|ActionBarContainer)$/;
+/** Resource-id names apps give a Compose or custom app bar (`com.app:id/toolbar`, `top_app_bar`). */
+const APP_BAR_ID = /(?:^|[:/_])(?:top_?)?(?:toolbar|app_?bar|action_bar)(?:_container|_layout)?$/i;
+
+function isAppBar(entry: SearchableEntry): boolean {
+  const className = entry.properties.class ?? entry.className;
+  const resourceId = entry.properties["resource-id"] ?? entry.nativeId;
+  return (
+    (typeof className === "string" && APP_BAR_CLASS.test(className)) ||
+    (typeof resourceId === "string" && APP_BAR_ID.test(resourceId))
+  );
+}
+
+/** Whether `inner` sits in `outer`'s subtree (pre-order indexes per capture). */
+function isWithin(
+  nodes: readonly SearchableEntry[],
+  inner: SearchableEntry,
+  outer: SearchableEntry,
+): boolean {
+  return inner.index > outer.index && inner.index < subtreeEnd(nodes, outer);
+}
+
+/**
+ * App bars in the capture with an area, outermost only. Android cuts a row's bounds to its
+ * scrolling parent but not to a sibling app bar drawn over it, so these are measured as covers.
+ */
+function appBarEntries(nodes: readonly SearchableEntry[]): SearchableEntry[] {
+  const bars = nodes.filter(
+    (entry) => isAppBar(entry) && !!entry.bounds && boundsArea(entry.bounds) > 0,
+  );
+  return bars.filter((bar) => !bars.some((other) => isWithin(nodes, bar, other)));
+}
+
+/** The top-level node `entry` hangs from: one window root, or one root of the main hierarchy. */
+function rootOf(nodes: readonly SearchableEntry[], entry: SearchableEntry): SearchableEntry {
+  let root = entry;
+  while (root.parentIndex !== undefined) {
+    root = nodes[root.parentIndex];
+  }
+  return root;
+}
+
+/** App bars over `owner` from outside its own subtree and ancestry, under the same root. */
+function appBarCovers(
+  nodes: readonly SearchableEntry[],
+  bars: readonly SearchableEntry[],
+  owner: SearchableEntry,
+): ElementBounds[] {
+  return bars
+    .filter(
+      (bar) =>
+        bar !== owner &&
+        rootOf(nodes, bar) === rootOf(nodes, owner) &&
+        !isWithin(nodes, owner, bar) &&
+        !isWithin(nodes, bar, owner),
+    )
+    .map((bar) => bar.bounds!);
+}
+
 /** The area of `bounds` left after the clips and partial covers. */
 function visibleArea(
   bounds: ElementBounds,
@@ -181,20 +241,25 @@ function screenClips(screen: Viewport | undefined): ElementBounds[] {
  * inside every enclosing scroll container (and, given a `screen`, the screen), minus the keyboard's
  * partial cover. Android reports bounds already cut to their scrolling parent and the screen, and
  * an Android XR `screenSize` is not the capture's coordinate space, so Android callers pass no
- * screen and the flag there mostly comes from the keyboard. A row under an app bar is not detected.
- * Scroll containers, occluded rows, rows with no area and rows outside screen space (XR panels,
- * visionOS ornaments) are not judged.
+ * screen. On Android the flag comes from the keyboard and from an app bar (a View `Toolbar` or
+ * `AppBarLayout`, or a `toolbar`/`app_bar` resource id) over the row; iOS marks rows under its bars
+ * `occluded` instead. Scroll containers, occluded rows, rows with no area and rows outside screen
+ * space (XR panels, visionOS ornaments) are not judged.
  */
 function markClippedRows(
   rows: readonly SkeletonAccumulator[],
   { nodes, owners }: { nodes: readonly SearchableEntry[]; owners: Owners },
-  screen: Viewport | undefined,
+  { screen, ios }: { screen: Viewport | undefined; ios: boolean },
 ): void {
   const screenClip = screenClips(screen);
+  const bars = ios ? [] : appBarEntries(nodes);
   for (const acc of rows.filter(isJudgedForClipping)) {
     const owner = ownerOf(acc, owners);
     const clips = [...screenClip, ...(owner ? scrollAncestorClips(nodes, owner) : [])];
-    const covers = (acc.partialCovers ?? []).map(toBox);
+    const covers = [
+      ...(acc.partialCovers ?? []).map(toBox),
+      ...(owner ? appBarCovers(nodes, bars, owner) : []),
+    ];
     if (
       visibleArea(toBox(acc.bounds), clips, covers) <
       area(acc.bounds) * CLIPPED_VISIBLE_FRACTION
@@ -217,7 +282,11 @@ export function describeActionableRows(
   const captured = nodes ?? [];
   const owners = ownerEntries(captured);
   labelUnlabelledRows(rows, captured, owners);
-  markClippedRows(rows, { nodes: captured, owners }, ios ? viewport : undefined);
+  markClippedRows(
+    rows,
+    { nodes: captured, owners },
+    { screen: ios ? viewport : undefined, ios: ios === true },
+  );
 }
 
 /** Emit `occluded`, `clipped` and `unlabeled` only when set, so plain rows cost no bytes. */

@@ -1368,7 +1368,7 @@ jobs:
         run: |
           set -euo pipefail
           api='https://circleci.com/api/v2'
-          project='project/gh/kaeawc/auto-mobile'
+          project='project/gh/auto-mobile-oss/auto-mobile'
           if [[ -z "$CIRCLECI_TOKEN" ]]; then
             echo '::notice title=Swift coverage skipped::CIRCLECI_TOKEN is not configured; skipping the CircleCI Swift coverage badge (#9565).'
             exit 0

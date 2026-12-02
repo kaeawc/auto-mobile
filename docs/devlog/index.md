@@ -15,6 +15,7 @@ regenerates the table below.
 
 | Date | Kind | Entry |
 | --- | --- | --- |
+| 2026-12-02 | decision | [Action diffs leave out advisory data unless the request asks for it](2026-12-02-action-diff-noise-by-request.md) |
 | 2026-12-01 | decision | [settleMs excludes the adopted observation's screenshot capture](2026-12-01-settle-excludes-adopted-capture.md) |
 | 2026-11-30 | decision | [Move jimp and every @jimp/* package to 2.2.0 together](2026-11-30-jimp-2-migration.md) |
 | 2026-11-26 | decision | [Prototype web window draws inside the safe area](2026-11-26-prototype-web-safe-drawing.md) |

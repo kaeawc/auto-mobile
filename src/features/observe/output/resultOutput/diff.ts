@@ -1,5 +1,5 @@
 import type { Element } from "../../../../models/Element";
-import type { ObserveResult } from "../../../../models/ObserveResult";
+import type { ObserveResult, SkeletonElement } from "../../../../models/ObserveResult";
 import type { ViewHierarchyNode } from "../../../../models/ViewHierarchyResult";
 import { projectSkeletonElement } from "../SkeletonProjection";
 import { SearchableHierarchy, type SearchableEntry } from "../../../utility/SearchableNode";
@@ -551,14 +551,55 @@ function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-/** A diff node's readable name: skeleton `label ?? elementId`, or the raw-attribute equivalent. */
-function diffNodeSummaryLabel(attributes: Record<string, unknown>): string | undefined {
+/** Reads the label a delivered skeleton row gives a diff node; see {@link skeletonLabelLookup}. */
+export type SkeletonLabelLookup = (attributes: Record<string, unknown>) => string | undefined;
+
+/**
+ * A diff node's readable name: its own `label ?? elementId` (or the raw-attribute
+ * equivalent), with the skeleton row's label in front of the id. A node the
+ * skeleton labels from its descendants (a clickable row around a `TextView`)
+ * has no label of its own, so without it the summary showed an opaque `s2-` id (#19467).
+ */
+function diffNodeSummaryLabel(
+  attributes: Record<string, unknown>,
+  skeletonLabel?: SkeletonLabelLookup,
+): string | undefined {
   return (
     nonEmptyString(attributes.label) ??
     diffLabel(attributes) ??
+    skeletonLabel?.(attributes) ??
     nonEmptyString(attributes.elementId) ??
     diffElementId(attributes)
   );
+}
+
+/**
+ * The label of the skeleton row a diff node stands for: the row with the same
+ * elementId and bounds, else the only label rows with that elementId share.
+ * Rows that disagree on the label leave the node to fall back to its id.
+ */
+export function skeletonLabelLookup(rows: readonly SkeletonElement[]): SkeletonLabelLookup {
+  const byPlace = new Map<string, Set<string>>();
+  const byId = new Map<string, Set<string>>();
+  const add = (map: Map<string, Set<string>>, key: string, label: string): void => {
+    map.set(key, (map.get(key) ?? new Set<string>()).add(label));
+  };
+  for (const row of rows) {
+    if (row.elementId !== undefined && row.label) {
+      add(byPlace, `${row.elementId}\0${boundsKey(row.bounds)}`, row.label);
+      add(byId, row.elementId, row.label);
+    }
+  }
+  const only = (labels: Set<string> | undefined): string | undefined =>
+    labels?.size === 1 ? [...labels][0] : undefined;
+  return (attributes) => {
+    const elementId = nonEmptyString(attributes.elementId) ?? diffElementId(attributes);
+    if (elementId === undefined) {
+      return undefined;
+    }
+    const placed = byPlace.get(`${elementId}\0${boundsKey(attributes.bounds)}`);
+    return placed ? only(placed) : only(byId.get(elementId));
+  };
 }
 
 /** `label` cut to {@link MAX_DIFF_SUMMARY_LABEL_LENGTH}, ending in an ellipsis when cut. */
@@ -577,6 +618,7 @@ function capSummaryLabel(label: string): string {
  */
 export function summarizeDiffNodes(
   nodes: readonly ObserveDiffNode[],
+  skeletonLabel?: SkeletonLabelLookup,
 ): ObserveDiffNodeSummary | undefined {
   if (nodes.length === 0) {
     return undefined;
@@ -584,7 +626,7 @@ export function summarizeDiffNodes(
   const labels = [
     ...new Set(
       nodes
-        .map((node) => diffNodeSummaryLabel(node.attributes))
+        .map((node) => diffNodeSummaryLabel(node.attributes, skeletonLabel))
         .filter((label): label is string => label !== undefined)
         .map(capSummaryLabel),
     ),
@@ -619,13 +661,25 @@ function recordChange(
   changed.push(entry);
 }
 
-function isBoundsOnlyChange(entry: ObserveDiffNodeChange): boolean {
+/**
+ * Attributes a reflow changes without changing what the node is: its bounds and
+ * its place in a collection. A keyboard opening or a list row inserted above
+ * moves every row and renumbers it (#19467).
+ */
+const REFLOW_ATTRIBUTES: ReadonlySet<string> = new Set([
+  "bounds",
+  "collection-row-index",
+  "collection-column-index",
+  "collection-item-info",
+]);
+
+function isReflowOnlyChange(entry: ObserveDiffNodeChange): boolean {
   const changedKeys = Object.keys(entry.changes);
-  return changedKeys.length === 1 && changedKeys[0] === "bounds";
+  return changedKeys.length > 0 && changedKeys.every((key) => REFLOW_ATTRIBUTES.has(key));
 }
 
 /**
- * Whether a bounds-only move is of a node with no affordance: a relayout the
+ * Whether a reflow-only change is of a node with no affordance: a relayout the
  * client cannot act on (#11637), the same node class `toObserveDiffNode`
  * already drops from added/removed.
  */
@@ -658,18 +712,19 @@ function sharedOffset(moves: ObserveDiffNodeChange[], axis: "left" | "top"): num
 }
 
 /**
- * The skeleton-projected `changed` list. A bounds-only change (a move, a resize
- * or both) is a relayout, not a change the client acts on: the skeleton shipped
- * beside the diff already carries the new bounds. Moves of non-actionable nodes are dropped (#11637);
+ * The skeleton-projected `changed` list. A reflow-only change (a move, a resize,
+ * a new collection row/column index, or any of them together) is a relayout,
+ * not a change the client acts on: the skeleton shipped beside the diff already
+ * carries the new bounds. Moves of non-actionable nodes are dropped (#11637);
  * moves of actionable ones are counted in one `relayout` line, with the shared
- * offset when every move has the same one (#18348).
+ * offset when every move has the same one (#18348, #19467).
  */
 function summarizeRelayout(changed: ObserveDiffNodeChange[]): {
   changed: ObserveDiffNodeChange[];
   relayout?: ObserveDiffRelayout;
 } {
-  const kept = changed.filter((entry) => !isBoundsOnlyChange(entry));
-  const moves = changed.filter((entry) => isBoundsOnlyChange(entry) && !isNonActionableNode(entry));
+  const kept = changed.filter((entry) => !isReflowOnlyChange(entry));
+  const moves = changed.filter((entry) => isReflowOnlyChange(entry) && !isNonActionableNode(entry));
   if (moves.length === 0) {
     return { changed: kept };
   }

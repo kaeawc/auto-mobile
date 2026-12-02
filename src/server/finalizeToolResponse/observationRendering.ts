@@ -7,12 +7,13 @@ import {
   terminalScreenshotUnavailable,
   isTerminalScreenshotUnavailable,
 } from "../../utils/PostActionCaptureContext";
-import type { ObserveResult } from "../../models/ObserveResult";
+import type { ObserveResult, SkeletonElement } from "../../models/ObserveResult";
 import {
   sanitizeObserveResult,
   projectSanitizedObserveSkeleton,
   diffObserveResult,
   summarizeDiffNodes,
+  skeletonLabelLookup,
   SKELETON_DIFF_SCALAR_FIELDS,
   isSameObservationScreen,
   hasMaterialLayoutWarningChange,
@@ -501,9 +502,7 @@ function emitActionObservationDiff(
   const diff = diffObserveResult(baseline, sanitized, {
     collapseKeyboard: servedObservation.skeleton !== undefined,
     skipStatusBar: servedObservation.skeleton !== undefined,
-    ...(servedObservation.skeleton !== undefined
-      ? { scalarFields: SKELETON_DIFF_SCALAR_FIELDS }
-      : {}),
+    ...(diffsLayoutWarnings(ctx) ? {} : { scalarFields: SKELETON_DIFF_SCALAR_FIELDS }),
     projectAddedRemoved: servedObservation.skeleton !== undefined,
   });
   // Always attach a usable selector surface alongside the diff (issue #6221
@@ -564,6 +563,7 @@ function deliveredActionDiff(
 ): Partial<ReturnType<typeof diffObserveResult>> {
   const wireDiff = wireActionDiff(
     diff,
+    deliveredSelectorSurface.get(baseline)?.skeleton,
     () =>
       // Projection drops non-actionable added/removed rows, so an empty
       // projected diff can still hide a new readout `context` would show.
@@ -577,7 +577,7 @@ function deliveredActionDiff(
     // Node deltas miss what the client acts on: a keyboard shown, hidden,
     // moved or switched over an unchanged app, and a synthetic id regenerated
     // by a child reorder the diff re-pairs.
-    () => deliveredSelectorSurface.get(baseline) === selectorSurfaceKey(diff),
+    () => deliveredSelectorSurface.get(baseline)?.key === selectorSurfaceKey(diff),
   );
   recordDeliveredSelectorSurface(sanitized, diff);
   return wireDiff;
@@ -631,12 +631,18 @@ function hasScreenChangedEffect(payload: Record<string, unknown>): boolean {
  */
 function dropDiffNodeLists(
   diff: ReturnType<typeof diffObserveResult>,
+  baselineSkeleton: readonly SkeletonElement[] | undefined,
 ): Partial<ReturnType<typeof diffObserveResult>> {
   const wireDiff: Partial<typeof diff> = { ...diff };
   delete wireDiff.added;
   delete wireDiff.removed;
-  const addedSummary = summarizeDiffNodes(diff.added);
-  const removedSummary = summarizeDiffNodes(diff.removed);
+  // Added rows are named by the skeleton this diff ships, removed ones by the
+  // skeleton the baseline's response delivered (#19467).
+  const addedSummary = summarizeDiffNodes(diff.added, skeletonLabelLookup(diff.skeleton ?? []));
+  const removedSummary = summarizeDiffNodes(
+    diff.removed,
+    baselineSkeleton ? skeletonLabelLookup(baselineSkeleton) : undefined,
+  );
   return {
     ...wireDiff,
     ...(addedSummary ? { addedSummary } : {}),
@@ -652,10 +658,11 @@ function dropDiffNodeLists(
  */
 function wireActionDiff(
   diff: ReturnType<typeof diffObserveResult>,
+  baselineSkeleton: readonly SkeletonElement[] | undefined,
   unprojectedDiffIsEmpty: () => boolean,
   selectorSurfaceUnchanged: () => boolean,
 ): Partial<ReturnType<typeof diffObserveResult>> {
-  const wireDiff = dropDiffNodeLists(diff);
+  const wireDiff = dropDiffNodeLists(diff, baselineSkeleton);
   if (!isEmptyObserveDiff(diff) || !unprojectedDiffIsEmpty() || !selectorSurfaceUnchanged()) {
     return wireDiff;
   }
@@ -669,11 +676,15 @@ type SelectorSurface = Pick<ObserveResult, "skeleton" | "context" | "keyboard">;
 
 /**
  * The `skeleton`, `context` and `keyboard` the response that set each baseline
- * delivered, keyed by that baseline object (the session cache stores it by
+ * delivered (as a comparison key, plus the skeleton rows that name a removed
+ * node in `removedSummary`), keyed by that baseline object (the session cache stores it by
  * reference). A baseline with no entry, such as one whose response carried no
  * skeleton, never answers `unchanged: true`.
  */
-const deliveredSelectorSurface = new WeakMap<ObserveResult, string>();
+const deliveredSelectorSurface = new WeakMap<
+  ObserveResult,
+  { key: string; skeleton: readonly SkeletonElement[] | undefined }
+>();
 
 function selectorSurfaceKey(surface: SelectorSurface): string {
   return JSON.stringify([surface.skeleton ?? [], surface.context ?? [], surface.keyboard ?? null]);
@@ -681,7 +692,10 @@ function selectorSurfaceKey(surface: SelectorSurface): string {
 
 /** Uncommitted entries are harmless: only a delivered response becomes a baseline. */
 function recordDeliveredSelectorSurface(baseline: ObserveResult, surface: SelectorSurface): void {
-  deliveredSelectorSurface.set(baseline, selectorSurfaceKey(surface));
+  deliveredSelectorSurface.set(baseline, {
+    key: selectorSurfaceKey(surface),
+    skeleton: surface.skeleton,
+  });
 }
 
 function isEmptyObserveDiff(diff: ReturnType<typeof diffObserveResult>): boolean {
@@ -791,6 +805,17 @@ function canDiffInSession(diffActive: boolean, ctx: FinalizeToolResponseContext)
   return diffActive && !!ctx.sessionUuid && !!ctx.baselineStore;
 }
 
+/**
+ * Whether an action diff carries advisory `layoutWarnings` as `{from,to}`. Only
+ * an explicit `project:"full"` / `raw:true` asks for them. Keyed on the request,
+ * not on whether the served observation was skeleton-projected: a tool that
+ * returns an observation without declaring the skeleton trait (`setUIState`
+ * before #19467) otherwise brought the whole arrays back (#11637, #17464, #19467).
+ */
+function diffsLayoutWarnings(ctx: FinalizeToolResponseContext): boolean {
+  return resolveObserveProjection(ctx.args) === "full";
+}
+
 function shouldEmitFullActionObservation(
   {
     payload,
@@ -811,7 +836,7 @@ function shouldEmitFullActionObservation(
   const emitFull =
     (hasScreenChangedEffect(payload) &&
       isEmptyObserveDiff(diff) &&
-      !(skeletonProjected && hasMaterialLayoutWarningOnlyChange(baseline, sanitized))) ||
+      !(!diffsLayoutWarnings(ctx) && hasMaterialLayoutWarningOnlyChange(baseline, sanitized))) ||
     (skeletonProjected &&
       classifyObservationAction(ctx.name, ctx.args) !== "scroll" &&
       replacedMostActionableNodes(diff));

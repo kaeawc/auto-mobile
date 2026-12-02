@@ -85,7 +85,8 @@ export interface ObserveDiffNodeChange {
 }
 
 /**
- * Bounds-only moves of actionable nodes in a skeleton-projected diff, summed up
+ * Reflow-only changes (bounds, collection row/column position) of actionable
+ * nodes in a skeleton-projected diff, summed up
  * instead of listed in `changed` (#18348). `dx`/`dy` are present only when
  * every move shares that non-zero offset.
  */
@@ -97,7 +98,8 @@ export interface ObserveDiffRelayout {
 
 /**
  * Count of the nodes an action diff dropped from `added` or `removed`, with up
- * to {@link MAX_DIFF_SUMMARY_LABELS} distinct labels (`label ?? elementId`)
+ * to {@link MAX_DIFF_SUMMARY_LABELS} distinct labels (`label`, else the
+ * skeleton row's label, else `elementId`)
  * so a client can tell what appeared or went away (#19122).
  */
 export interface ObserveDiffNodeSummary {
@@ -263,7 +265,7 @@ export interface ObserveDiff {
   /** Wire form only: what `removed` held once the list itself is dropped (#19122). */
   removedSummary?: ObserveDiffNodeSummary;
   changed: ObserveDiffNodeChange[];
-  /** Skeleton projection only: bounds-only moves left out of `changed` (#18348). */
+  /** Skeleton projection only: reflow-only changes left out of `changed` (#18348, #19467). */
   relayout?: ObserveDiffRelayout;
   /**
    * Changed top-level fields: scalars (`rotation`, `wakefulness`, …) and the
@@ -321,8 +323,8 @@ export interface DiffObserveConfig {
  * `updatedAt` (churns every capture) and object/array fields (`viewHierarchy`
  * is covered by the node diff; `elements` mirrors the hierarchy). Advisory
  * `layoutWarnings` is the intentional exception: it has no hierarchy-diff
- * representation, so a `project:"full"` diff carries it as `{from,to}`. The
- * skeleton projection omits it (see {@link SKELETON_DIFF_SCALAR_FIELDS}).
+ * representation, so an explicit `project:"full"` diff carries it as
+ * `{from,to}`. Every other action diff omits it (see {@link SKELETON_DIFF_SCALAR_FIELDS}).
  *
  * `awaitDuration` (#3052) is a scalar with no hierarchy equivalent — it is the
  * wait outcome for an `observe waitFor` surfaced through a non-observe action —
@@ -346,9 +348,10 @@ export const DIFF_SCALAR_FIELDS: readonly string[] = [
 ];
 
 /**
- * Scalar fields for a skeleton-projected diff. The skeleton projection drops
- * advisory `layoutWarnings` from a full observation, so its diff must not bring
- * them back as churn on every action (#11637, #17464); `project:"full"` opts in.
+ * Scalar fields for every action diff not explicitly requested as
+ * `project:"full"`/`raw:true`. The skeleton projection drops advisory
+ * `layoutWarnings` from a full observation, so a diff must not bring them back
+ * as churn on every action (#11637, #17464, #19467).
  */
 export const SKELETON_DIFF_SCALAR_FIELDS: readonly string[] = DIFF_SCALAR_FIELDS.filter(
   (field) => field !== "layoutWarnings",

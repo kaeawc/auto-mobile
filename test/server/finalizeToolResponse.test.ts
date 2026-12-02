@@ -6207,6 +6207,32 @@ describe("actions-compact-metadata", () => {
     // The client holds rotation 1 now, so a full response back at 0 must say so.
     expect(observation(emit(withFacts())).rotation).toBe(0);
   });
+  test("a screen_changed full response leaves out every device fact unchanged since the last call", () => {
+    serverConfig.setActionsDiffObserveEnabled(true);
+    const onScreen = (activityName: string) => {
+      const payload = withFacts();
+      (payload.observation as Record<string, unknown>).activeWindow = {
+        appId: "com.example",
+        activityName,
+      };
+      return payload;
+    };
+    emit(onScreen("ListActivity"));
+    const full = observation(emit(onScreen("DetailActivity")));
+    expect(full.isDiff).not.toBe(true);
+    expect((full.activeWindow as Record<string, unknown>).activityName).toBe("DetailActivity");
+    for (const key of [
+      ...Object.keys(deviceFacts),
+      "insets",
+      "systemInsets",
+      "backStack",
+      "gfxMetrics",
+      "deviceLock",
+      "accessibilityState",
+    ]) {
+      expect(full).not.toHaveProperty(key);
+    }
+  });
   test("a partial backStack is always sent even when only capturedAt differs", () => {
     const partial = (capturedAt: number) => ({
       depth: 0,

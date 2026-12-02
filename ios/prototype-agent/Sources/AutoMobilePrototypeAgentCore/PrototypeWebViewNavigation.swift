@@ -73,6 +73,12 @@ final class PrototypeWebViewNavigation {
         return false
     }
 
+    /// Whether `url` only moves to a fragment of the `current` document, which a pinned page allows.
+    nonisolated static func sameDocument(_ url: String, current: String?) -> Bool {
+        guard let current else { return false }
+        return url.prefix { $0 != "#" } == current.prefix { $0 != "#" }
+    }
+
     func started(_ url: String) {
         guard permits(url, mainFrame: true), !loading else { return }
         blockedURL = nil

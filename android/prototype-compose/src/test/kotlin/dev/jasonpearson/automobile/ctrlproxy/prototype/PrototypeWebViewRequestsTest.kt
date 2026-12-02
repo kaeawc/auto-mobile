@@ -68,7 +68,15 @@ class PrototypeWebViewRequestsTest {
       assertNull(result.blockedUrl)
       assertTrue(type, url in closed)
     }
-    for (type in listOf("image_svg+xml", "image_png", "text_css", "font_woff2", "video_mp4")) {
+    for (type in
+      listOf(
+        "image_svg+xml",
+        "image_png",
+        "text_css",
+        "font_woff2",
+        "application_font-woff2",
+        "video_mp4",
+      )) {
       assertEquals(
         type,
         200,

@@ -139,15 +139,18 @@
             }
 
             func webView(
-                _: WKWebView, decidePolicyFor action: WKNavigationAction,
+                _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
             ) {
                 let target = action.targetFrame
                 let mainFrame = target?.isMainFrame ?? action.sourceFrame.isMainFrame
+                let url = action.request.url?.absoluteString ?? ""
+                let followed = [.linkActivated, .formSubmitted, .formResubmitted].contains(action.navigationType)
                 let allowed = navigation?.permits(
-                    action.request.url?.absoluteString ?? "", mainFrame: mainFrame,
-                    newAttempt: action.navigationType == .linkActivated,
-                    followed: [.linkActivated, .formSubmitted, .formResubmitted].contains(action.navigationType)
+                    url, mainFrame: mainFrame, newAttempt: followed,
+                    followed: followed && !PrototypeWebViewNavigation.sameDocument(
+                        url, current: webView.url?.absoluteString
+                    )
                 )
                 guard allowed == true, target != nil, !action.shouldPerformDownload else {
                     decisionHandler(.cancel)

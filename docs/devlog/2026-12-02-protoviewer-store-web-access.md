@@ -30,13 +30,16 @@ default `auto` mode presents `SFSafariViewController`, a full in-app browser.
 Store builds (Android: not debuggable; iOS: neither `DEBUG` nor the `.dev` cleartext opt-in) pin the
 web view. The main frame loads the authored URL, its redirects, a new `url` written by state, reload
 and back. A link tap or form submission is blocked and runs `onBlockedNavigation`, even inside
-`allowedOrigins`. No subframe document loads: iOS cancels subframe navigations, and Android, which
+`allowedOrigins`; a link to a fragment of the current page still works. No subframe document loads: iOS cancels subframe navigations, and Android, which
 cannot tell a frame from other subresources, serves a pinned page's subresources only as images,
 CSS, fonts, audio or video. On iOS, `links.open` in a store build always opens web URLs externally,
 so `inApp` reports `fallback`. Dev builds keep link navigation inside `allowedOrigins` and the
 in-app browser.
 
 ## Consequences
+
+On iOS a page-started navigation such as a meta refresh arrives like an authored load and is allowed
+inside `allowedOrigins`; Android blocks it. Neither lets the user choose where to go.
 
 The App Review notes list every platform module and describe the web view as a non-browser. The
 #19268 age-rating answer for Unrestricted Web Access can be no. A spec that wants a tapped link to

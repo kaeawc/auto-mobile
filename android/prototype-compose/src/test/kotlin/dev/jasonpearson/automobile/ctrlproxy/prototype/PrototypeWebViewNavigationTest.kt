@@ -57,7 +57,9 @@ class PrototypeWebViewNavigationTest {
   fun pinnedPageBlocksAFollowedLinkInsideItsOriginsAndBindsBlockedAction() {
     val pinned = PrototypeWebViewNavigation(node, view, { updates += it }, pinned = true)
     val link = "https://example.com/elsewhere"
-    assertFalse(pinned.follows(link))
+    assertTrue(pinned.follows("$allowed#section", allowed))
+    assertTrue(updates.isEmpty())
+    assertFalse(pinned.follows(link, allowed))
     assertTrue(view.loads.isEmpty())
     val update = updates.single()
     assertEquals(PrototypeScalar.Text("blocked"), update.writes["nav"])
@@ -66,7 +68,7 @@ class PrototypeWebViewNavigationTest {
 
   @Test
   fun unpinnedPageFollowsLinksWithoutPublishing() {
-    assertTrue(navigation.follows("https://example.com/elsewhere"))
+    assertTrue(navigation.follows("https://example.com/elsewhere", allowed))
     assertTrue(updates.isEmpty())
   }
 

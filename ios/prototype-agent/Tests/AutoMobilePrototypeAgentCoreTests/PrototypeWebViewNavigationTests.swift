@@ -48,6 +48,14 @@ final class PrototypeWebViewNavigationTests: XCTestCase {
         XCTAssertEqual(probe.status, "loading")
     }
 
+    func testOnlyAFragmentOfTheCurrentDocumentIsTheSameDocument() {
+        let page = "https://example.com/a?q=1"
+        XCTAssertTrue(PrototypeWebViewNavigation.sameDocument("\(page)#top", current: page))
+        XCTAssertTrue(PrototypeWebViewNavigation.sameDocument("\(page)#b", current: "\(page)#a"))
+        XCTAssertFalse(PrototypeWebViewNavigation.sameDocument("https://example.com/b#top", current: page))
+        XCTAssertFalse(PrototypeWebViewNavigation.sameDocument("\(page)#top", current: nil))
+    }
+
     @MainActor
     func testPresentationKeepsTheWebViewModulePinned() {
         for pinned in [false, true] {

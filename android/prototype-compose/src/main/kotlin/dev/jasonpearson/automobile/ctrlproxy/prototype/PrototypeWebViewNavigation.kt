@@ -43,10 +43,14 @@ internal class PrototypeWebViewNavigation(
     return allowed
   }
 
-  /** Whether the page may follow a link to [url]; a pinned page reports it as blocked instead. */
-  fun follows(url: String): Boolean {
-    if (pinned) blocked(url)
-    return !pinned
+  /**
+   * Whether the page may follow a link from [current] to [url]. A pinned page keeps same-document
+   * fragment links and reports any other link as blocked.
+   */
+  fun follows(url: String, current: String?): Boolean {
+    if (!pinned || sameDocument(url, current)) return true
+    blocked(url)
+    return false
   }
 
   fun load(url: String) {
@@ -114,6 +118,10 @@ internal class PrototypeWebViewNavigation(
     )
   }
 }
+
+/** Whether [url] only moves to a fragment of the [current] document. */
+internal fun sameDocument(url: String, current: String?): Boolean =
+  current != null && url.substringBefore('#') == current.substringBefore('#')
 
 /**
  * A page controls its title, and an oversized one would push the state write past the spec size

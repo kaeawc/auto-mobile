@@ -86,7 +86,7 @@ internal class PrototypeWebViewClient(
     val url = request.url.toString()
     return if (request.isForMainFrame) {
       // A link tap or form submission; reload, back and authored URLs never reach this callback.
-      if (!request.isRedirect && !navigation.follows(url)) return true
+      if (!request.isRedirect && !navigation.follows(url, view.url)) return true
       !beginNavigation(url, depth = if (request.isRedirect) hop.depth else 0)
     } else {
       !navigation.permits(url, false)
@@ -106,6 +106,8 @@ internal class PrototypeWebViewClient(
       return PrototypeWebFetchResult(403, "Forbidden").webResponse()
     if (mainFrame && !current.matches(url) && request.method in setOf("GET", "HEAD"))
       return PrototypeWebFetchResult(403, "Forbidden").webResponse()
+    if (mainFrame && module.pinned && request.method !in setOf("GET", "HEAD"))
+      return blockPinnedSubmission(view, url)
     val result = serve(request, url, current.depth)
 
     if (inactive || (mainFrame && current !== hop)) {
@@ -115,6 +117,15 @@ internal class PrototypeWebViewClient(
 
     if (mainFrame) reportMainFrame(view, current, result)
     return result.response.webResponse()
+  }
+
+  /**
+   * A POST form never reaches shouldOverrideUrlLoading. A pinned page reports it as blocked, and
+   * the 204 keeps the current page instead of committing an error page.
+   */
+  private fun blockPinnedSubmission(view: WebView, url: String): WebResourceResponse {
+    view.post { if (!inactive) navigation.blocked(url) }
+    return PrototypeWebFetchResult(204, "No Content").webResponse()
   }
 
   // A thrown transport or stream error must still answer the interception, without falling through.

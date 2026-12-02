@@ -117,7 +117,14 @@ internal class PrototypeWebViewRequests(
 
 private val pinnedSubresourceTypes = listOf("image/", "text/css", "font/", "audio/", "video/")
 private val pinnedFontTypes =
-  setOf("application/font-woff", "application/x-font-woff", "application/vnd.ms-fontobject")
+  setOf(
+    "application/font-woff",
+    "application/font-woff2",
+    "application/x-font-woff",
+    "application/x-font-ttf",
+    "application/x-font-opentype",
+    "application/vnd.ms-fontobject",
+  )
 
 /**
  * Images (SVG included), styles, fonts and media; a missing type would be sniffed, so it is

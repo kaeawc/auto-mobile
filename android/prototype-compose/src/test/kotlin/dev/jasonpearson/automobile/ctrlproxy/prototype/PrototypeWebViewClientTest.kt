@@ -78,6 +78,9 @@ class PrototypeWebViewClientTest {
       ),
     )
     assertFalse(client.shouldOverrideUrlLoading(webView, Resource(link, mainFrame = true)))
+    val post = Resource(link, mainFrame = true, method = "POST")
+    assertEquals(204, pinnedClient.shouldInterceptRequest(webView, post).statusCode)
+    assertEquals(405, client.shouldInterceptRequest(webView, post).statusCode)
     pinned.close()
   }
 
@@ -100,6 +103,7 @@ class PrototypeWebViewClientTest {
     private val candidate: String,
     private val mainFrame: Boolean = false,
     private val redirect: Boolean = false,
+    private val method: String = "GET",
   ) : WebResourceRequest {
     override fun getUrl(): Uri = Uri.parse(candidate)
 
@@ -109,7 +113,7 @@ class PrototypeWebViewClientTest {
 
     override fun hasGesture() = false
 
-    override fun getMethod() = "GET"
+    override fun getMethod() = method
 
     override fun getRequestHeaders(): Map<String, String> = emptyMap()
   }

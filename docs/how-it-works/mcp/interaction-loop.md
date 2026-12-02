@@ -74,18 +74,8 @@ composed label when a visible descendant supplies the folded part, and each
 visible descendant's label. The comparison follows the resolver's exact, contains
 and regex rules, and an unscoped wait then takes any other match.
 
-Selector resolution for `tapOn` and other actions skips this check: a row stays
-tappable while part of it is on screen and uncovered, whichever sources
-built its label. The tap point lies in that part, away from the keyboard,
-application windows above the row's window and AutoMobile's prototype windows.
-For a row inside a scroll container, it also avoids controls drawn over the row
-in its own window. iOS counts a control outside that container, or after the row
-inside it. Android counts a control outside the container that comes after it in
-capture order, and only in captures with per-window trees. When covers leave no
-exposed point, the tap fails with a `no-visible-tap-area` error that names the
-cover; the same check makes observe report that row `occluded`, with no
-affordances. A row with no on-screen part fails with an error that says to
-scroll it into view.
+Selector resolution for `tapOn` and other actions skips this check; see
+[Tap point](interaction-loop-tap-point.md) for where the tap lands.
 
 iOS simulator lock readings are shared per device. Unlocked known readings use
 `knownTtlMs` (30 seconds), locked ones `lockedTtlMs` (2 seconds), and unknown
@@ -270,6 +260,7 @@ These sections are on their own pages:
 
 - [Default compact action metadata](interaction-loop-compaction.md)
 - [Settle comparison](interaction-loop-settle.md): the Android status-bar skip and `unsettledBy`
+- [Tap point](interaction-loop-tap-point.md): covers, the keyboard and the Android system bars
 
 ## Background
 

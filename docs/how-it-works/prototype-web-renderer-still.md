@@ -59,13 +59,14 @@ the host, so the page's script only switches between views it was given and neve
   screens fill the stack. These map to CSS: `fill` (inside a box grid, only on its own axis),
   `{dp}`, `weight`, padding (logical start and end), corner radius, border, elevation and alpha.
   Per-corner radii are logical, so RTL mirrors them. Each dp is 1 CSS px.
-- **Column measure order.** On the Android skin, a column under a bounded height measures its
-  children in order, as Compose's Column does. The first unweighted child that fills the height
+- **Column measure order.** On the Android skin, a column or card under a bounded height
+  measures its children in order, as Compose's Column does. The first unweighted child that fills the height
   (authored `fill`, or a default fill such as a pager) takes all the height its earlier siblings
   left. Every later unweighted child and every weighted child then gets none and draws nothing,
   and the spacing before a later child is dropped. A fill capped by a dp height or `maxHeight`
   leaves height for its later siblings. Under a vertical scroll or lazy list, and on the iOS skin,
-  where SwiftUI's VStack shares the height, the column stays a plain flex line.
+  where SwiftUI's VStack shares the height, the column stays a plain flex line. A sheet or dialog
+  measures against the window, wherever it is declared.
 - **Style polish.** A `gradient` paints over the background across the whole node. A linear angle
   is clockwise from left-to-right (CSS's angle plus 90), and a radial one is centred and reaches
   the corners. Stop positions apply only when every stop has one, made non-decreasing. The

@@ -88,7 +88,8 @@ affordances. A row with no on-screen part fails with an error that says to
 scroll it into view.
 A tappable row less than half visible keeps its affordances and is reported
 `clipped`: observe measures it against its scroll containers, the keyboard's
-partial cover, Android app bars under the same root, and on iOS the screen.
+partial cover, Android app bars drawn after it under the same root, and on iOS
+the screen.
 
 iOS simulator lock readings are shared per device. Unlocked known readings use
 `knownTtlMs` (30 seconds), locked ones `lockedTtlMs` (2 seconds), and unknown

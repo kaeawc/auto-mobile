@@ -349,6 +349,25 @@ describe("#19469 clipped actionable rows", () => {
     expect(row(skeleton, "photo")).not.toHaveProperty("clipped");
   });
 
+  test("a navigation drawer drawn after the app bar is not clipped by it", () => {
+    const { skeleton } = project(
+      capture(
+        node({ bounds: SCREEN }, [
+          toolbar(),
+          node({ "resource-id": "com.app:id/drawer", bounds: [0, 0, 800, 2400] }, [
+            node({
+              "resource-id": "com.app:id/menu_inbox",
+              clickable: true,
+              text: "Inbox",
+              bounds: [0, 160, 800, 280],
+            }),
+          ]),
+        ]),
+      ),
+    );
+    expect(row(skeleton, "menu_inbox")).not.toHaveProperty("clipped");
+  });
+
   test("a view whose id only starts with toolbar does not clip", () => {
     const { skeleton } = project(
       capture(

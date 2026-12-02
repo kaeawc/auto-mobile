@@ -186,7 +186,7 @@ function rootOf(nodes: readonly SearchableEntry[], entry: SearchableEntry): Sear
   return root;
 }
 
-/** App bars over `owner` from outside its own subtree and ancestry, under the same root. */
+/** App bars drawn over `owner`: later in capture order, outside its subtree and ancestry, same root. */
 function appBarCovers(
   nodes: readonly SearchableEntry[],
   bars: readonly SearchableEntry[],
@@ -195,7 +195,9 @@ function appBarCovers(
   return bars
     .filter(
       (bar) =>
-        bar !== owner &&
+        // Drawn after the row: a navigation drawer or sheet declared after the
+        // app bar is painted over it, not under it.
+        bar.index > owner.index &&
         rootOf(nodes, bar) === rootOf(nodes, owner) &&
         !isWithin(nodes, owner, bar) &&
         !isWithin(nodes, bar, owner),

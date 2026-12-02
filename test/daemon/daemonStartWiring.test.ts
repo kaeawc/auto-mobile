@@ -396,8 +396,16 @@ describe("Daemon.start() tool-call-end wiring", () => {
     const install = spyOn(DaemonBroker.prototype, "installSessionBroker").mockResolvedValue({
       start,
     });
+    // The bound local daemon starts the background registry upgrade (#11811, E1). Unstubbed, it
+    // migrated a file-backed registry after this test returned, ~190 ms charged here (#19366);
+    // even an in-memory registry migrates for 60-100 ms. Refused, it waits on the fake timer.
+    const open = spyOn(bindingRegistryModule, "openSqliteBindingRegistry").mockRejectedValue(
+      new Error("registry not under test"),
+    );
     const spies = [
       install,
+      open,
+      spyOn(logger, "warn").mockImplementation(() => {}),
       spyOn(bindingRegistryModule, "bindingRegistryFileExists").mockReturnValue(false),
       spyOn(daemon, "initializeDatabase").mockResolvedValue(undefined),
       spyOn(daemon, "initializeDevicePoolWithTimeout").mockResolvedValue(undefined),
@@ -433,7 +441,11 @@ describe("Daemon.start() tool-call-end wiring", () => {
       await daemon.startOn(host);
       expect(bind).toHaveBeenCalledTimes(1);
       expect(start).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ migrate: true }));
     } finally {
+      // Joins the background upgrade and closes the registry, so no work outlives the test.
+      await daemon.testHooks.closeManagedExecutionRelease();
       spies.reverse().forEach((spy) => spy.mockRestore());
       daemon.testHooks.stopSessionTimers();
       timer.reset();

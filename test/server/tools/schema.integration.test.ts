@@ -275,8 +275,10 @@ describe("MCP Tools Schema", () => {
     const { skeletonDefaultActionTools } = await import("../../helpers/skeletonDefaultTools");
     const SKELETON_DEFAULT_ACTION_TOOLS = skeletonDefaultActionTools();
     expect(SKELETON_DEFAULT_ACTION_TOOLS.size).toBeGreaterThan(0);
+    // Debug-only and off-by-default tools (setUIState, siri) are skeletonized too when enabled.
+    const everyTool = ToolRegistry.getToolDefinitions({ includeUnavailable: true });
     for (const toolName of SKELETON_DEFAULT_ACTION_TOOLS) {
-      const tool = ADVERTISED_TOOLS.find((t) => t.name === toolName);
+      const tool = everyTool.find((t) => t.name === toolName);
       expect(tool, `${toolName} should be an advertised tool`).toBeDefined();
       const props = parseJsonSchemaNode(tool!.inputSchema).properties ?? {};
       expect(props.raw, `${toolName} must advertise raw`).toBeDefined();

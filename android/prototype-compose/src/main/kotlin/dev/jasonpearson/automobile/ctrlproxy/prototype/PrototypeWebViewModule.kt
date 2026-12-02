@@ -26,11 +26,16 @@ internal interface PrototypeWebPage {
   fun reload()
 }
 
-/** Each runtime gets its own attached pages; registering the host never creates a WebView. */
+/**
+ * Each runtime gets its own attached pages; registering the host never creates a WebView. A
+ * [pinned] module keeps every page on the URL its spec authored: store builds pass `true` so the
+ * page cannot be used to browse (#19512).
+ */
 @InternalAutoMobilePrototypeApi
 class PrototypeWebViewModule(
   internal val fetcher: PrototypeWebFetcher,
   private val main: PrototypeMainThread = AndroidPrototypeMainThread(),
+  internal val pinned: Boolean = false,
 ) : PrototypePlatformModule {
   private val pages = ConcurrentHashMap<String, PrototypeWebPage>()
   @Volatile
@@ -46,7 +51,7 @@ class PrototypeWebViewModule(
     if (closed) PlatformAvailability.Unavailable("Web view module closed")
     else PlatformAvailability.Ready
 
-  internal fun session() = PrototypeWebViewModule(fetcher, main)
+  internal fun session() = PrototypeWebViewModule(fetcher, main, pinned)
 
   internal fun attach(id: String?, page: PrototypeWebPage) {
     if (id != null && !closed) pages[id] = page

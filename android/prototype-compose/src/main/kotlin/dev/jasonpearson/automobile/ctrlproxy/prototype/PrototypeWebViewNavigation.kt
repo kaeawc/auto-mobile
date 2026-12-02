@@ -9,11 +9,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Main-thread navigation state and the authored interactions it emits. */
+/**
+ * Main-thread navigation state and the authored interactions it emits. A [pinned] page stays on its
+ * authored URL: a link it follows is blocked, even inside allowedOrigins (#19512).
+ */
 internal class PrototypeWebViewNavigation(
   private var node: PrototypeWebViewNode,
   private val page: PrototypeWebPage,
   private var interact: (PrototypeInteraction.WebNavigation) -> Unit,
+  private val pinned: Boolean = false,
 ) {
   private var loading = false
   // The status last published and the title written with it, so a late title is written once.
@@ -37,6 +41,12 @@ internal class PrototypeWebViewNavigation(
         PrototypeWebViewPolicy.Allow
     if (!allowed && mainFrame) blocked(url)
     return allowed
+  }
+
+  /** Whether the page may follow a link to [url]; a pinned page reports it as blocked instead. */
+  fun follows(url: String): Boolean {
+    if (pinned) blocked(url)
+    return !pinned
   }
 
   fun load(url: String) {

@@ -1,5 +1,6 @@
 package dev.jasonpearson.automobile.protoviewer
 
+import android.content.pm.ApplicationInfo
 import dev.jasonpearson.automobile.ctrlproxy.prototype.PrototypeWebViewModule
 import dev.jasonpearson.automobile.ctrlproxy.prototype.SavedPrototypeSaveRequest
 import java.net.InetAddress
@@ -11,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import okhttp3.Dns
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,6 +20,12 @@ class ProtoViewerWebViewTest {
   @Test
   fun reportsRegisteredCapability() {
     assertTrue(PrototypeWebViewModule.CAPABILITY in protoViewerMcpAbout(1, "test").capabilities)
+  }
+
+  @Test
+  fun storeBuildsPinTheWebViewAndDebugBuildsDoNot() {
+    assertTrue(pinsWebView(ApplicationInfo.FLAG_HAS_CODE))
+    assertFalse(pinsWebView(ApplicationInfo.FLAG_DEBUGGABLE or ApplicationInfo.FLAG_HAS_CODE))
   }
 
   @Test

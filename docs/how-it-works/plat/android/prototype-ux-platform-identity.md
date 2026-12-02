@@ -37,7 +37,8 @@ On iOS the agent and Viewer registries run `links.open` with `UIApplication.open
 Its completion decides `opened` or `unavailable`; the registries do not call `canOpenURL`, since it would need
 `LSApplicationQueriesSchemes`. For `inApp` and `auto` web URLs they use `SFSafariViewController`, presented over the foreground key window's top
 view controller. When nothing can present, `inApp` opens externally and
-reports `fallback`. The result has no `handler`. The Simulator has no Phone or Mail app, so `tel:` and
+reports `fallback`. A ProtoViewer store build has no in-app browser: every web URL opens externally, and
+`inApp` reports `fallback` (#19512). The result has no `handler`. The Simulator has no Phone or Mail app, so `tel:` and
 `mailto:` report `unavailable` there.
 
 **Media actions: system picker and camera (#14197).** Two modules start platform UI that needs no app

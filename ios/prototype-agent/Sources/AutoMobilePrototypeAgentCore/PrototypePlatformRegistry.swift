@@ -163,8 +163,8 @@ public final class PrototypePlatformRegistry {
             scoped[module.name] = module
             owned.append(module)
         }
-        if modules["webview"] is PrototypeWebViewModule {
-            let module = PrototypeWebViewModule()
+        if let webView = modules["webview"] as? PrototypeWebViewModule {
+            let module = PrototypeWebViewModule(pinned: webView.pinned)
             scoped[module.name] = module
             owned.append(module)
         }
@@ -273,6 +273,7 @@ public final class PrototypePlatformRegistry {
         clipboard: any PrototypeClipboard,
         connectivity: any PrototypeConnectivitySource,
         links: any PrototypeLinkOpener,
+        inAppLinks: Bool = true,
         settings: any PrototypeSettingsURLOpener,
         bundle: any PrototypeBundleReader = PrototypeMainBundleReader(),
         deviceStatus: [any PrototypePlatformModule] = [],
@@ -290,7 +291,7 @@ public final class PrototypePlatformRegistry {
         var modules: [any PrototypePlatformModule] = [
             PrototypeClipboardModule(clipboard: clipboard),
             PrototypeConnectivityModule(source: connectivity),
-            PrototypeLinksModule(opener: links),
+            PrototypeLinksModule(opener: links, inAppBrowser: inAppLinks),
             PrototypeSettingsModule(opener: settings),
         ] + deviceStatus
         if let location { modules.append(PrototypeLocationModule(source: location, bundle: bundle)) }

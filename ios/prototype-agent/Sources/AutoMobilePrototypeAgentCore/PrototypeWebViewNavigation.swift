@@ -9,6 +9,8 @@ protocol PrototypeWebPage: AnyObject {
     func reloadPage()
 }
 
+/// Navigation state and the authored interactions it emits. A pinned page stays on its authored URL:
+/// it follows no link and loads no subframe, even inside allowedOrigins (#19512).
 @MainActor
 final class PrototypeWebViewNavigation {
     struct Update {
@@ -18,6 +20,7 @@ final class PrototypeWebViewNavigation {
 
     var node: PrototypeNode
     private weak var page: (any PrototypeWebPage)?
+    private let pinned: Bool
     private let publish: (Update) -> Void
     private var ready = false
     private var loading = false
@@ -26,9 +29,13 @@ final class PrototypeWebViewNavigation {
     private var status: String?
     private var publishedTitle = ""
 
-    init(node: PrototypeNode, page: any PrototypeWebPage, publish: @escaping (Update) -> Void) {
+    init(
+        node: PrototypeNode, page: any PrototypeWebPage, pinned: Bool = false,
+        publish: @escaping (Update) -> Void
+    ) {
         self.node = node
         self.page = page
+        self.pinned = pinned
         self.publish = publish
     }
 
@@ -50,10 +57,14 @@ final class PrototypeWebViewNavigation {
         page?.loadPage(address)
     }
 
-    func permits(_ url: String, mainFrame: Bool, newAttempt: Bool = false) -> Bool {
+    /// `followed` marks a page-initiated navigation (a link tap or form submission).
+    func permits(_ url: String, mainFrame: Bool, newAttempt: Bool = false, followed: Bool = false) -> Bool {
         guard ready else { return false }
         if mainFrame, newAttempt { blockedURL = nil }
-        if PrototypeWebViewPolicy.check(url, allowedOrigins: node.webViewOrigins) == .allow { return true }
+        let pinnedOut = pinned && (followed || !mainFrame)
+        if !pinnedOut, PrototypeWebViewPolicy.check(url, allowedOrigins: node.webViewOrigins) == .allow {
+            return true
+        }
         if mainFrame, blockedURL != url {
             blockedURL = url
             loading = false

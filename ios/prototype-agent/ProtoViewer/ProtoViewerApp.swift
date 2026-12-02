@@ -2,7 +2,19 @@ import OSLog
 import SwiftUI
 
 extension PrototypePlatformRegistry {
-    static let viewer = makeSystemRegistry(webView: PrototypeWebViewModule())
+    /// A store build has no free web browsing (#19512): each web view stays on the URL its spec
+    /// authored, and `links.open` opens web URLs in Safari instead of an in-app browser. Dev builds
+    /// (DEBUG or the cleartext opt-in, which takes the `.dev` bundle ID) keep both.
+    #if DEBUG || PROTOVIEWER_ALLOW_CLEARTEXT
+        static let restrictsWebAccess = false
+    #else
+        static let restrictsWebAccess = true
+    #endif
+
+    static let viewer = makeSystemRegistry(
+        webView: PrototypeWebViewModule(pinned: restrictsWebAccess),
+        inAppLinks: !restrictsWebAccess
+    )
 
     /// One list for import checks, MCP reports and rendering: the web view module plus
     /// delivery-derived capabilities such as `prototype_links_v1`. Hook delegates first.

@@ -24,8 +24,9 @@ internal class PrototypeWebViewClient(
   page: PrototypeWebPage,
   interact: (PrototypeInteraction) -> Unit,
 ) : WebViewClient() {
-  private val requests = PrototypeWebViewRequests(node.allowedOrigins, module.fetcher)
-  private val navigation = PrototypeWebViewNavigation(node, page, interact)
+  private val requests =
+    PrototypeWebViewRequests(node.allowedOrigins, module.fetcher, module.pinned)
+  private val navigation = PrototypeWebViewNavigation(node, page, interact, module.pinned)
   private var authoredUrl: String? = null
 
   private class Hop(
@@ -84,6 +85,8 @@ internal class PrototypeWebViewClient(
     if (inactive) return true
     val url = request.url.toString()
     return if (request.isForMainFrame) {
+      // A link tap or form submission; reload, back and authored URLs never reach this callback.
+      if (!request.isRedirect && !navigation.follows(url)) return true
       !beginNavigation(url, depth = if (request.isRedirect) hop.depth else 0)
     } else {
       !navigation.permits(url, false)

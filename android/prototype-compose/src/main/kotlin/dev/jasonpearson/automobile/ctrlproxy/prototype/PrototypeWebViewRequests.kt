@@ -29,9 +29,11 @@ internal data class PrototypeWebIntercept(
   val redirectHops: Int = 0,
 )
 
+/** A [pinned] page loads no subframe document, so an embedded frame cannot be browsed (#19512). */
 internal class PrototypeWebViewRequests(
   private val origins: List<String>,
   private val fetcher: PrototypeWebFetcher,
+  private val pinned: Boolean = false,
 ) {
   @Suppress("ReturnCount") // Each outcome either transfers or closes the response stream.
   fun serve(
@@ -52,7 +54,7 @@ internal class PrototypeWebViewRequests(
         fetched.body.close()
         return blocked(current, mainFrame)
       }
-      if (fetched.status !in 300..399) return PrototypeWebIntercept(fetched)
+      if (fetched.status !in 300..399) return subresource(fetched, mainFrame)
       fetched.body.close()
       val next =
         fetched.redirectLocation?.let { resolve(current, it) }
@@ -68,6 +70,20 @@ internal class PrototypeWebViewRequests(
         )
       current = next
     }
+  }
+
+  /**
+   * WebView does not say whether a subresource is a frame, so a pinned page serves subresources
+   * only when their type cannot be a document that holds links.
+   */
+  private fun subresource(
+    fetched: PrototypeWebFetchResult,
+    mainFrame: Boolean,
+  ): PrototypeWebIntercept {
+    if (mainFrame || !pinned || pinnedSubresource(fetched.headers))
+      return PrototypeWebIntercept(fetched)
+    fetched.body.close()
+    return empty(403, "Forbidden")
   }
 
   private fun allowed(url: String, mainFrame: Boolean): Boolean =
@@ -97,4 +113,23 @@ internal class PrototypeWebViewRequests(
     const val MAX_REDIRECTS = 5
     val requestHeaders = setOf("accept", "accept-language", "user-agent")
   }
+}
+
+private val pinnedSubresourceTypes = listOf("image/", "text/css", "font/", "audio/", "video/")
+private val pinnedFontTypes =
+  setOf("application/font-woff", "application/x-font-woff", "application/vnd.ms-fontobject")
+
+/**
+ * Images (SVG included), styles, fonts and media; a missing type would be sniffed, so it is
+ * refused.
+ */
+internal fun pinnedSubresource(headers: Map<String, String>): Boolean {
+  val type =
+    headers.entries
+      .firstOrNull { it.key.equals("Content-Type", true) }
+      ?.value
+      ?.substringBefore(';')
+      ?.trim()
+      ?.lowercase() ?: return false
+  return pinnedSubresourceTypes.any { type.startsWith(it) } || type in pinnedFontTypes
 }

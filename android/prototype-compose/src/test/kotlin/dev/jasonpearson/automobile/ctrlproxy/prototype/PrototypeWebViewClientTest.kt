@@ -58,6 +58,30 @@ class PrototypeWebViewClientTest {
   }
 
   @Test
+  fun pinnedModuleBlocksALinkTapButKeepsRedirectsAndItsSessionsPinned() {
+    val updates = mutableListOf<PrototypeInteraction>()
+    val pinned = PrototypeWebViewModule(module.fetcher, pinned = true)
+    assertTrue(pinned.session().pinned)
+    val node =
+      PrototypeWebViewNode(
+        url = "https://example.com",
+        allowedOrigins = listOf("https://example.com"),
+      )
+    val pinnedClient = PrototypeWebViewClient(node, pinned, FakePage()) { updates += it }
+    val link = "https://example.com/elsewhere"
+    assertTrue(pinnedClient.shouldOverrideUrlLoading(webView, Resource(link, mainFrame = true)))
+    assertEquals(1, updates.size)
+    assertFalse(
+      pinnedClient.shouldOverrideUrlLoading(
+        webView,
+        Resource(link, mainFrame = true, redirect = true),
+      ),
+    )
+    assertFalse(client.shouldOverrideUrlLoading(webView, Resource(link, mainFrame = true)))
+    pinned.close()
+  }
+
+  @Test
   fun sslErrorCancelsEvenAfterRelease() {
     client.release()
     val handler = Shadow.newInstanceOf(SslErrorHandler::class.java)
@@ -72,12 +96,16 @@ class PrototypeWebViewClientTest {
     assertFalse(shadow.wasProceedCalled())
   }
 
-  private class Resource(private val candidate: String) : WebResourceRequest {
+  private class Resource(
+    private val candidate: String,
+    private val mainFrame: Boolean = false,
+    private val redirect: Boolean = false,
+  ) : WebResourceRequest {
     override fun getUrl(): Uri = Uri.parse(candidate)
 
-    override fun isForMainFrame() = false
+    override fun isForMainFrame() = mainFrame
 
-    override fun isRedirect() = false
+    override fun isRedirect() = redirect
 
     override fun hasGesture() = false
 

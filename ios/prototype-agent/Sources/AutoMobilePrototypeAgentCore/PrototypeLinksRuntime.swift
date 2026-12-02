@@ -12,14 +12,20 @@ protocol PrototypeLinkOpener: AnyObject {
 /// `links.open` (#14238). The validators and the driver have already checked the scheme allowlist
 /// and refused `inApp` for non-web URLs. `auto`, the default, opens web URLs in-app; iOS always has
 /// SFSafariViewController, so `inApp` falls back to external only when nothing can present it.
+/// Without `inAppBrowser`, every web URL falls back to external: a ProtoViewer store build offers no
+/// in-app browser (#19512).
 @MainActor
 final class PrototypeLinksModule: PrototypePlatformModule {
     let name = "links"
     let capability = "prototype_platform_links_v1"
     static let maxResultUrlCharacters = 2048
     private let opener: any PrototypeLinkOpener
+    private let inAppBrowser: Bool
 
-    init(opener: any PrototypeLinkOpener) { self.opener = opener }
+    init(opener: any PrototypeLinkOpener, inAppBrowser: Bool = true) {
+        self.opener = opener
+        self.inAppBrowser = inAppBrowser
+    }
 
     var events: AsyncStream<PlatformEvent> { AsyncStream { $0.finish() } }
     var state: [String: JSONValue] { [:] }
@@ -40,7 +46,7 @@ final class PrototypeLinksModule: PrototypePlatformModule {
         if web, (url.host ?? "").isEmpty {
             return .failure(.invalidArgs, "url must include a host for http or https links")
         }
-        if web, mode != "external", opener.presentInApp(url) {
+        if web, mode != "external", inAppBrowser, opener.presentInApp(url) {
             return Self.success(text, outcome: "opened", mode: "inApp")
         }
         guard await opener.openExternally(url) else {

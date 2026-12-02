@@ -115,7 +115,7 @@ JSON
   ! grep -q '^issue comment ' "${CALLS}"
   grep -qF -- '--label circleci-nightly-macos' "${CALLS}"
   grep -qF 'macOS BATS Shell Tests: failed' "${CALLS}"
-  grep -qF 'https://app.circleci.com/pipelines/github/kaeawc/auto-mobile/501/workflows/w1/jobs/9001' "${CALLS}"
+  grep -qF 'https://app.circleci.com/pipelines/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC/501/workflows/w1/jobs/9001' "${CALLS}"
   grep -qF 'bats-unit-joblog/bats-unit-joblog-durations.tsv' "${CALLS}"
   grep -qF 'bats-unit-joblog/bats-unit-joblog.tsv' "${CALLS}"
   ! grep -qF 'Thread Sanitizer: ' "${CALLS}"
@@ -143,7 +143,7 @@ JSON
   [ "${status}" -eq 0 ]
   grep -q '^issue create ' "${CALLS}"
   grep -qF 'macOS BATS Shell Tests: failed' "${CALLS}"
-  grep -qF 'https://app.circleci.com/pipelines/github/kaeawc/auto-mobile/501/workflows/w1/jobs/9001' "${CALLS}"
+  grep -qF 'https://app.circleci.com/pipelines/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC/501/workflows/w1/jobs/9001' "${CALLS}"
   grep -qF 'none uploaded' "${CALLS}"
   ! grep -qF 'bats-unit-joblog/bats-unit-joblog.tsv' "${CALLS}"
 }
@@ -154,7 +154,7 @@ JSON
   [ "${status}" -eq 0 ]
   grep -q '^issue create ' "${CALLS}"
   grep -qF 'macOS BATS Shell Tests: failed' "${CALLS}"
-  grep -qF 'https://app.circleci.com/pipelines/github/kaeawc/auto-mobile/501/workflows/w1/jobs/9001' "${CALLS}"
+  grep -qF 'https://app.circleci.com/pipelines/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC/501/workflows/w1/jobs/9001' "${CALLS}"
   grep -qF 'none uploaded' "${CALLS}"
   ! grep -qF 'bats-unit-joblog/bats-unit-joblog.tsv' "${CALLS}"
 }

@@ -21,8 +21,9 @@ set -euo pipefail
 GH="${ALERT_GH:-gh}"
 CURL="${ALERT_CURL:-curl}"
 api="https://circleci.com/api/v2"
-project="project/gh/auto-mobile-oss/auto-mobile"
-ui="https://app.circleci.com/pipelines/github/kaeawc/auto-mobile"
+# GitHub App project: circleci/<org id>/<project id>.
+project="project/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC"
+ui="https://app.circleci.com/pipelines/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC"
 label="circleci-nightly-macos"
 title="CircleCI nightly macOS jobs are failing"
 workflow_name="nightly-macos"

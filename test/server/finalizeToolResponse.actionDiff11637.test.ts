@@ -168,10 +168,8 @@ test("#11637 item 2: a node that appears is visible in the skeleton, not an adde
   expect("added" in out.observation).toBe(false);
   expect("removed" in out.observation).toBe(false);
   expect(JSON.stringify(out.observation.skeleton)).toContain("brand_new_checkbox");
-  // #19122: a short summary stays in place of the dropped lists.
-  expect(out.observation.addedSummary).toEqual({
-    count: 1,
-    labels: ["android:id/brand_new_checkbox"],
-  });
-  expect(out.observation.removedSummary).toEqual({ count: 1, labels: ["android:id/checkbox"] });
+  // #19122: a short summary stays in place of the dropped lists. #19467: it names
+  // each checkbox by the label of the skeleton row it sits in, not its id.
+  expect(out.observation.addedSummary).toEqual({ count: 1, labels: ["In the app"] });
+  expect(out.observation.removedSummary).toEqual({ count: 1, labels: ["In the app"] });
 });

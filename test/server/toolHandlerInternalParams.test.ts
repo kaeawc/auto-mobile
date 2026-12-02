@@ -168,6 +168,15 @@ function unsafeSchemaParses(file: string, source: string): string[] {
   return offenders;
 }
 
+/**
+ * Whether `unsafeSchemaParses` could report anything in `source`: it reports only `.parse`,
+ * `.safeParse`, `.parseAsync` or `.safeParseAsync` member calls, and an identifier spells its
+ * name verbatim unless it uses a `\u` escape, so skipping the rest finds the same offenders.
+ */
+function mayCallSchemaParse(source: string): boolean {
+  return /parse|safeParse|\\u/.test(source);
+}
+
 /** The in-band keys only ingress reads, by constant name and wire key (#15663). */
 const INGRESS_ONLY_KEYS = new Map([
   ["INTERNAL_MCP_SESSION_PARAM", INTERNAL_MCP_SESSION_PARAM],
@@ -202,6 +211,24 @@ function inBandConnectionReads(file: string, source: string): string[] {
   return [...new Set(offenders)];
 }
 
+/**
+ * An escape that can yield a key character (`[A-Za-z_]`) or join text: `\x`, `\u`, a line
+ * continuation, or an identity escape of a letter or `_` (not `\b \f \n \r \t \v`).
+ */
+const KEY_CHARACTER_ESCAPE = /\\(?:[xu\r\n\u2028\u2029]|[ac-eg-mo-qswyzA-Z_])/;
+
+/**
+ * Whether `inBandConnectionReads` could report anything in `source`. An identifier or string
+ * literal equal to a key either spells it verbatim or uses an escape that yields one of its
+ * characters, so skipping the rest finds the same offenders without parsing (#19159).
+ */
+function mayNameIngressOnlyKey(source: string): boolean {
+  return (
+    [...INGRESS_ONLY_NAMES].some((name) => source.includes(name)) ||
+    KEY_CHARACTER_ESCAPE.test(source)
+  );
+}
+
 describe("the in-band connection keys stay at the ingress boundary (#15663)", () => {
   // `parseCallContext` reads the forwarded wire key once; nothing past it may.
   const ALLOWED = new Set(["server/pipeline/ingress/callContext.ts"]);
@@ -215,9 +242,12 @@ describe("the in-band connection keys stay at the ingress boundary (#15663)", ()
       ),
     );
     expect(files.length).toBeGreaterThan(0);
+    // Parsing every file took 5-9 s on 4-core Linux, past bun's 5 s hook timeout (#19159).
     offenders = files
       .filter((file) => !ALLOWED.has(file))
-      .flatMap((file) => inBandConnectionReads(file, readFileSync(join(src, file), "utf8")));
+      .map((file) => [file, readFileSync(join(src, file), "utf8")] as const)
+      .filter(([, source]) => mayNameIngressOnlyKey(source))
+      .flatMap(([file, source]) => inBandConnectionReads(file, source));
   });
 
   test("no src/server or src/features file names an ingress-only key outside ingress", () => {
@@ -250,6 +280,27 @@ describe("the in-band connection keys stay at the ingress boundary (#15663)", ()
       "fixture.ts:10",
     ]);
   });
+
+  test.each([
+    ["the constant", "const a = args[INTERNAL_MCP_SESSION_PARAM];"],
+    ["the literal key", 'const a = args["__oneShotCli"];'],
+    ["a hex escape", 'const a = args["\\x5f_mcpSessionId"];'],
+    ["a unicode escape", 'const a = args["\\u005f_oneShotCli"];'],
+    ["a code point escape", 'const a = args["\\u{5f}_acceptanceDiscoveryOrder"];'],
+    ["an identity escape", 'const a = args["__mcp\\SessionId"];'],
+    ["a line continuation", 'const a = args["__mcp\\\nSessionId"];'],
+    ["an escaped identifier", "const a = args[\\u0049NTERNAL_ONE_SHOT_CLI_PARAM];"],
+  ])("the pre-parse filter keeps a file naming a key by %s", (_, source) => {
+    // The filter is sound only if every spelling the scan reports also passes it.
+    expect(inBandConnectionReads("fixture.ts", source)).toEqual(["fixture.ts:1"]);
+    expect(mayNameIngressOnlyKey(source)).toBe(true);
+  });
+
+  test("the pre-parse filter skips a file whose escapes cannot spell a key", () => {
+    const source = 'const a = args["sessionId"];\nconst b = "line\\n\\ttab\\\\";\n';
+    expect(inBandConnectionReads("fixture.ts", source)).toEqual([]);
+    expect(mayNameIngressOnlyKey(source)).toBe(false);
+  });
 });
 
 describe("handler internal metadata regression guard", () => {
@@ -260,9 +311,10 @@ describe("handler internal metadata regression guard", () => {
       file.replaceAll("\\", "/"),
     );
     expect(files.length).toBeGreaterThan(0);
-    offenders = files.flatMap((file) =>
-      unsafeSchemaParses(file, readFileSync(join(server, file), "utf8")),
-    );
+    offenders = files
+      .map((file) => [file, readFileSync(join(server, file), "utf8")] as const)
+      .filter(([, source]) => mayCallSchemaParse(source))
+      .flatMap(([file, source]) => unsafeSchemaParses(file, source));
   });
   afterEach(resetDeviceToolsDependencies);
 
@@ -283,6 +335,22 @@ describe("handler internal metadata regression guard", () => {
     `,
       ),
     ).toHaveLength(2);
+  });
+
+  test.each([
+    "schema.parse(args);",
+    "schema.safeParse(args);",
+    "schema.parseAsync(args);",
+    "schema.safeParseAsync(args);",
+    "schema.p\\u0061rse(args);",
+  ])("the pre-parse filter keeps a file calling %s", (source) => {
+    // The filter is sound only if every call the guard reports also passes it.
+    expect(unsafeSchemaParses("fixture.ts", source)).toHaveLength(1);
+    expect(mayCallSchemaParse(source)).toBe(true);
+  });
+
+  test("the pre-parse filter skips a file with no schema parse call", () => {
+    expect(mayCallSchemaParse("const value = schema.check(args);\n")).toBe(false);
   });
 
   test.each(["getAndroid", "getApple"] as const)(

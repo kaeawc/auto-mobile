@@ -8,6 +8,19 @@ Call `observe` to read the current screen before choosing a target. The default
 `skeleton` and `context` rows describe controls and visible text; `project: "full"`
 returns the hierarchy. Bounds tuples are `[left, top, right, bottom]`.
 
+## Skeleton rows
+
+A `skeleton` row with no text of its own uses its first labelled child as `label`. That is the
+child's text or field hint. A child that is its own tap target or a scroll container does not
+count. A row with no such label carries `unlabeled: true`.
+
+`clipped: true` marks a row that is less than half visible. The rest is outside its scroll
+container, under the keyboard or the app bar, or (on iOS) off screen. Pick another row, or scroll it into view
+first.
+
+When rows share an `elementId` or label, pass the row's `index` to `tapOn`. The `index` follows
+`tapOn`'s ranking (topmost window first, then smallest area), not screen order.
+
 Adjustable range controls, including sliders, carry the `adjust` affordance. Any row with numeric
 state, including a read-only progress indicator, carries `range: {current, min, max}`. To adjust
 one, use `swipeOn` with an `adjust` row's `elementId` as the `container`.

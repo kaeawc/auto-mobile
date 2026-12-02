@@ -74,18 +74,8 @@ composed label when a visible descendant supplies the folded part, and each
 visible descendant's label. The comparison follows the resolver's exact, contains
 and regex rules, and an unscoped wait then takes any other match.
 
-Selector resolution for `tapOn` and other actions skips this check: a row stays
-tappable while part of it is on screen and uncovered, whichever sources
-built its label. The tap point lies in that part, away from the keyboard,
-application windows above the row's window and AutoMobile's prototype windows.
-For a row inside a scroll container, it also avoids controls drawn over the row
-in its own window. iOS counts a control outside that container, or after the row
-inside it. Android counts a control outside the container that comes after it in
-capture order, and only in captures with per-window trees. When covers leave no
-exposed point, the tap fails with a `no-visible-tap-area` error that names the
-cover; the same check makes observe report that row `occluded`, with no
-affordances. A row with no on-screen part fails with an error that says to
-scroll it into view.
+Selector resolution for `tapOn` and other actions skips this check; see
+[Tap point](interaction-loop-tap-point.md) for where the tap lands.
 
 iOS simulator lock readings are shared per device. Unlocked known readings use
 `knownTtlMs` (30 seconds), locked ones `lockedTtlMs` (2 seconds), and unknown
@@ -195,16 +185,16 @@ other diff carries them. A baseline whose response carried no skeleton never yie
 `unchanged: true`. The advertised diff arm
 requires `skeleton` or `unchanged`.
 
-A skeleton-projected diff leaves bounds-only changes (moves, resizes or both) out of
-`changed`, because the `skeleton` already has the new bounds. The diff drops them for
-nodes with no affordance. It counts them for actionable nodes in
-`relayout: {count, dx?, dy?}`. `dx` and `dy` appear only when every counted change
-shares the same non-zero left or top offset. A resize in place adds neither.
+A skeleton-projected diff leaves reflow-only changes (moves, resizes, new collection
+positions) out of `changed`: the `skeleton` has the new bounds. It drops them for
+nodes with no affordance and counts actionable ones in `relayout: {count, dx?, dy?}`.
+`dx`/`dy` appear only when every counted change shares that non-zero offset.
 
-A delivered action diff leaves out the `added` and `removed` node lists, because
-the `skeleton` already lists every actionable node. In their place it carries
+A delivered action diff leaves out the `added` and `removed` node lists, as the
+`skeleton` lists every actionable node. Instead it carries
 `addedSummary` and `removedSummary`: `{count, labels?}`, with up to 5 distinct
-labels (`label`, else element id), each cut to 60 characters with an ellipsis.
+labels (`label`, else its skeleton row's label, else element id), each cut to 60
+characters with an ellipsis.
 A summary is absent when its list is empty.
 
 A skeleton-projected action that is not a scroll ships the full observation
@@ -270,6 +260,7 @@ These sections are on their own pages:
 
 - [Default compact action metadata](interaction-loop-compaction.md)
 - [Settle comparison](interaction-loop-settle.md): the Android status-bar skip and `unsettledBy`
+- [Tap point](interaction-loop-tap-point.md): covers, the keyboard and the Android system bars
 
 ## Background
 
@@ -278,3 +269,4 @@ These sections are on their own pages:
 - [settleMs excludes the adopted observation's screenshot capture](../../devlog/2026-12-01-settle-excludes-adopted-capture.md)
 - [Stable wait timeout is a result, not an error](../../devlog/2026-11-24-stable-wait-timeout-not-error.md)
 - [Action diffs summarize added and removed nodes](../../devlog/2026-11-24-action-diff-summaries.md)
+- [Action diffs leave out advisory data unless the request asks for it](../../devlog/2026-12-02-action-diff-noise-by-request.md)

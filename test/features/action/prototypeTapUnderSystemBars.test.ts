@@ -2,7 +2,9 @@ import { createFlatNodeForTest } from "../observe/flatHierarchyBuilders";
 import { describe, expect, test } from "bun:test";
 import { CTRL_PROXY_PACKAGE } from "../../../src/ctrlProxy/constants";
 import {
+  isAndroidAppWindowNode,
   isOwnPrototypeNode,
+  resolveAppTapUnderSystemBar,
   resolvePrototypeTapUnderSystemBar,
 } from "../../../src/features/action/prototypeTapUnderSystemBars";
 import type { ObservationInsets } from "../../../src/models/ObservationInsets";
@@ -451,5 +453,93 @@ describe("iOS prototype status-bar taps (#16175)", () => {
       kind: "refuse",
       bar: "status bar",
     });
+  });
+});
+
+describe("resolveAppTapUnderSystemBar (#18901)", () => {
+  // The issue's device run: a saved prototype button at [0,64][236,190] under a 128 px status bar.
+  const button = { left: 0, top: 64, right: 236, bottom: 190 };
+  const savedPrototype = (insets: ObservationInsets) =>
+    capture({ insets, systemInsets: { top: 128, bottom: 63, left: 0, right: 0 } });
+
+  test("moves a centre the status bar takes into the button's part below the bar", () => {
+    expect(
+      resolveAppTapUnderSystemBar({
+        hierarchy: savedPrototype(typedInsets({ top: 128, bottom: 63 })),
+        bounds: button,
+        point: { x: 118, y: 127 },
+      }),
+    ).toEqual({ kind: "proceed", point: { x: 118, y: 159 } });
+  });
+
+  test("refuses a control wholly under the status bar, naming it as the app's", () => {
+    expect(
+      resolveAppTapUnderSystemBar({
+        hierarchy: savedPrototype(typedInsets({ top: 200, bottom: 63 })),
+        bounds: button,
+        point: { x: 118, y: 127 },
+      }),
+    ).toEqual({ kind: "refuse", bar: "status bar", app: true });
+  });
+
+  test("leaves the point alone without window-metrics insets", () => {
+    const point = { x: 118, y: 127 };
+    for (const hierarchy of [
+      savedPrototype({ ...typedInsets({ top: 200, bottom: 63 }), available: false }),
+      savedPrototype({
+        ...typedInsets({ top: 200, bottom: 63 }),
+        source: "android-resource-fallback",
+      }),
+      capture({ insets: undefined }),
+    ]) {
+      expect(resolveAppTapUnderSystemBar({ hierarchy, bounds: button, point })).toEqual({
+        kind: "proceed",
+        point,
+      });
+    }
+  });
+
+  test("drops the prototype's warnings for an app control in the bottom bar", () => {
+    const point = { x: 540, y: 2380 };
+    const bounds = { left: 500, top: 2360, right: 580, bottom: 2400 };
+    expect(resolveAppTapUnderSystemBar({ hierarchy: gesture(), bounds, point })).toEqual({
+      kind: "proceed",
+      point,
+    });
+    expect(resolveAppTapUnderSystemBar({ hierarchy: capture(), bounds, point })).toEqual({
+      kind: "proceed",
+      point,
+    });
+    expect(resolveAppTapUnderSystemBar({ hierarchy: threeButton(), bounds, point })).toEqual({
+      kind: "refuse",
+      bar: "navigation bar",
+      app: true,
+    });
+  });
+});
+
+describe("isAndroidAppWindowNode", () => {
+  const node = (): ViewHierarchyNode => createFlatNodeForTest({ bounds: fullScreen });
+
+  test("a main-tree node belongs to the foreground app unless that app is SystemUI", () => {
+    const app = capture();
+    expect(isAndroidAppWindowNode(app, app.hierarchy.node as ViewHierarchyNode)).toBe(true);
+    const shade = capture({ packageName: "com.android.systemui" });
+    expect(isAndroidAppWindowNode(shade, shade.hierarchy.node as ViewHierarchyNode)).toBe(false);
+    expect(isAndroidAppWindowNode(app, undefined)).toBe(false);
+  });
+
+  test("a window node counts only in a non-SystemUI application window", () => {
+    const inWindow = (type: number, packageName?: string) => {
+      const root = node();
+      const hierarchy = capture({ windows: [{ id: 7, type, packageName, hierarchy: root }] });
+      return isAndroidAppWindowNode(hierarchy, root);
+    };
+    expect(inWindow(1, CTRL_PROXY_PACKAGE)).toBe(true);
+    expect(inWindow(1)).toBe(true);
+    expect(inWindow(1, "com.android.systemui")).toBe(false);
+    expect(inWindow(3, "com.android.systemui")).toBe(false);
+    expect(inWindow(2, "com.google.android.inputmethod.latin")).toBe(false);
+    expect(inWindow(4, CTRL_PROXY_PACKAGE)).toBe(false);
   });
 });

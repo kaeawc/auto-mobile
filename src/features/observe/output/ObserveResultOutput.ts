@@ -17,5 +17,6 @@ export {
   isSameObservationScreen,
   diffObserveResult,
   summarizeDiffNodes,
+  skeletonLabelLookup,
 } from "./resultOutput/diff";
 export { hasMaterialLayoutWarningChange } from "./resultOutput/layoutWarningChange";

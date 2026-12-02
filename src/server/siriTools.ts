@@ -11,7 +11,8 @@ import type { ProgressCallback } from "../features/action/BaseVisualChange";
 import { createStructuredToolResponse } from "../utils/toolUtils";
 import { defineDeviceTool, type DeviceToolSchema } from "./defineTool";
 import { siriResultSchema } from "./siriToolOutputSchemas";
-import { PLAN_RELEVANT } from "./toolRegistryTypes";
+import { PLAN_SKELETON } from "./toolRegistryTypes";
+import { responseShapeControlFields } from "../utils/schemaHelpers";
 
 const siriInput = z.object({
   phrase: z
@@ -23,6 +24,7 @@ const siriInput = z.object({
     .describe(
       'What the user would say to Siri, e.g. an App Shortcut phrase "Show my orders in Playground"',
     ),
+  ...responseShapeControlFields,
 });
 
 export type SiriArgs = z.output<DeviceToolSchema<typeof siriInput>>;
@@ -73,7 +75,8 @@ const siriTool = defineDeviceTool({
   input: siriInput,
   options: {
     // A plan step that invokes an App Shortcut and checks where it lands.
-    ...PLAN_RELEVANT,
+    // It returns the observation where Siri lands, so it shares the action skeleton default (#19467).
+    ...PLAN_SKELETON,
     defaultEnabled: false,
     outputSchema: siriResultSchema,
   },

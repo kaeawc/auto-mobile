@@ -16,12 +16,13 @@ import type { ObserveResult } from "../../../../src/models/ObserveResult";
 import { viewHierarchyFromFixture } from "../../../helpers/observeFixture";
 
 // SHA-256 of JSON.stringify(projectSkeleton(...)), captured from origin/main
-// 8fefebe1a3be17190664727b42ae40a873179b07 before the performance change.
+// 8fefebe1a3be17190664727b42ae40a873179b07 before the performance change, then
+// re-captured when rows gained descendant labels, `unlabeled` and `clipped` (#19469).
 const captures = [
   [
     "android-focus/playground-text-field-post-tap.json",
     "android",
-    "a567b45c32dddc6bb487bff8e91b394460373b5f4649b6c94d927ede642b5af9",
+    "547d4f7391cd5b77aeb075398b8051e6b7f4fc7ef468ecb0bc91c824e77fb16a",
   ],
   [
     "android-overlay-window/app-layer-overlay-over-playground.raw.json",
@@ -31,17 +32,17 @@ const captures = [
   [
     "ios/nested-selection/cart-a-item-44-quantity-focused.json",
     "ios",
-    "200155b689a142a62d406a8c2457755d7eb0871307f7a72e34a388b16bae2d32",
+    "e6c71239e4783a6999a6cefde14ca49bf67ebfb6cb53a12ca6b017cc6898e858",
   ],
   [
     "observe-output/ios-keyboard-states/ios-keyboard-visible.raw.json",
     "ios",
-    "00a0857b015b684e643aede721a8b0b32dcb8b3f7bff61d3ad21757bc6692c29",
+    "d07dc4c7911f535eccda98f11e32caa1e9ee0ef72160342dfe120879b446f54a",
   ],
   [
     "observe/diff/text-input-typed.json",
     "android",
-    "c99d9c3d1d74de477a56015a6c3884535318953aaeb7d0cbd399aa544a9ff75c",
+    "c373e3930b5bf600af8ac1efef39216e59f2f434bf7b14596d6c99b9cb8fe84f",
   ],
 ] as const;
 

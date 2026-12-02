@@ -185,6 +185,26 @@ function withoutEmptyBlocks(payload: Record<string, unknown>): Record<string, un
   return { ...payload, observation: rest };
 }
 
+/** Top-level blocks equal to the record, so the response can leave them out. */
+function unchangedActionFields(
+  observation: Record<string, unknown>,
+  previous: Record<string, unknown>,
+): (typeof ACTION_METADATA_FIELDS)[number][] {
+  return ACTION_METADATA_FIELDS.filter((field) => {
+    const sibling =
+      field === "deviceLock"
+        ? "deviceLockUnknown"
+        : field === "deviceLockUnknown"
+          ? "deviceLock"
+          : undefined;
+    // A delivered lock variant replaces its sibling in the client's baseline.
+    return (
+      !(sibling && previous[sibling] !== undefined) &&
+      isUnchangedActionBlock(field, observation[field], previous[field])
+    );
+  });
+}
+
 function compactActionMetadata(
   original: Record<string, unknown>,
   ctx: FinalizeToolResponseContext,
@@ -199,19 +219,7 @@ function compactActionMetadata(
     return payload;
   }
   const observation = payload.observation as Record<string, unknown>;
-  const omittedFields = ACTION_METADATA_FIELDS.filter((field) => {
-    const sibling =
-      field === "deviceLock"
-        ? "deviceLockUnknown"
-        : field === "deviceLockUnknown"
-          ? "deviceLock"
-          : undefined;
-    // A delivered lock variant replaces its sibling in the client's baseline.
-    return (
-      !(sibling && previous[sibling] !== undefined) &&
-      isUnchangedActionBlock(field, observation[field], previous[field])
-    );
-  });
+  const omittedFields = unchangedActionFields(observation, previous);
   const sourceHierarchy = isRecord(observation.viewHierarchy)
     ? observation.viewHierarchy
     : undefined;
@@ -231,22 +239,28 @@ function compactActionMetadata(
     return payload;
   }
 
-  const compactedObservation = { ...observation };
   if (reducedBackStack) {
     wholeBackStacks.set(ctx, observation.backStack);
+  }
+  const compactedObservation = withoutFields(observation, omittedFields);
+  if (reducedBackStack) {
     compactedObservation.backStack = reducedBackStack;
   }
-  for (const field of omittedFields) {
-    delete compactedObservation[field];
-  }
   if (omittedHierarchyFields.length > 0) {
-    const hierarchy = { ...sourceHierarchy };
-    for (const field of omittedHierarchyFields) {
-      delete hierarchy[field];
-    }
-    compactedObservation.viewHierarchy = hierarchy;
+    compactedObservation.viewHierarchy = withoutFields(sourceHierarchy!, omittedHierarchyFields);
   }
   return { ...payload, observation: compactedObservation };
+}
+
+function withoutFields(
+  block: Record<string, unknown>,
+  fields: readonly string[],
+): Record<string, unknown> {
+  const rest = { ...block };
+  for (const field of fields) {
+    delete rest[field];
+  }
+  return rest;
 }
 
 /**

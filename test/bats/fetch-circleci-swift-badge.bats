@@ -35,7 +35,7 @@ done
 [[ "$token_header" -eq 1 ]] || exit 93
 [[ ! -e "$FAKE_OUTPUT_PATH" ]] || exit 94
 
-if [[ "$url" == 'https://circleci.test/api/v2/project/gh/kaeawc/auto-mobile/123/artifacts' ]]; then
+if [[ "$url" == 'https://circleci.test/api/v2/project/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC/123/artifacts' ]]; then
   kind=listing
   sequence="${FAKE_LIST_SEQUENCE:-ok}"
 else
@@ -99,7 +99,7 @@ teardown() {
 run_fetch() {
   run env PATH="${BIN_DIR}:${PATH}" CIRCLECI_TOKEN='secret-never-print-8991' \
     FAKE_ROOT="$TEST_ROOT" FAKE_OUTPUT_PATH="$OUTPUT_PATH" BADGE_RETRY_SLEEP=0 "$@" \
-    bash "$SCRIPT" https://circleci.test/api/v2 project/gh/kaeawc/auto-mobile 123 "$OUTPUT_PATH"
+    bash "$SCRIPT" https://circleci.test/api/v2 project/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC 123 "$OUTPUT_PATH"
 }
 
 assert_success() {

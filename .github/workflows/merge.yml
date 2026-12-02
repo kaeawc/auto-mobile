@@ -1368,7 +1368,10 @@ jobs:
         run: |
           set -euo pipefail
           api='https://circleci.com/api/v2'
-          project='project/gh/kaeawc/auto-mobile'
+          # GitHub App project: the slug is circleci/<org id>/<project id>, and pipelines start
+          # through pipeline/run with the pipeline definition id (Project Settings > Project Setup).
+          project='project/circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC'
+          definition_id='2839fad4-b206-4878-aa3a-3ff96bcdf6a2'
           if [[ -z "$CIRCLECI_TOKEN" ]]; then
             echo '::notice title=Swift coverage skipped::CIRCLECI_TOKEN is not configured; skipping the CircleCI Swift coverage badge (#9565).'
             exit 0
@@ -1376,10 +1379,10 @@ jobs:
           # A bad token or missing project access must skip with a notice, not
           # fail On Merge. The response body is never printed (it can echo auth data).
           create_body="$RUNNER_TEMP/circleci-pipeline.json"
-          http_status="$(curl -sS -o "$create_body" -w '%{http_code}' -X POST "$api/$project/pipeline" \
+          http_status="$(curl -sS -o "$create_body" -w '%{http_code}' -X POST "$api/$project/pipeline/run" \
             -H "Circle-Token: $CIRCLECI_TOKEN" \
             -H 'Content-Type: application/json' \
-            --data '{"branch":"main","parameters":{"run-swift-coverage-main":true}}' 2>/dev/null || echo 000)"
+            --data "{\"definition_id\":\"$definition_id\",\"config\":{\"branch\":\"main\"},\"checkout\":{\"branch\":\"main\"},\"parameters\":{\"run-swift-coverage-main\":true}}" 2>/dev/null || echo 000)"
           case "$http_status" in
             401|403|404)
               echo "::notice title=Swift coverage skipped::CircleCI rejected the pipeline request (HTTP $http_status); check the CIRCLECI_TOKEN secret and project access. Skipping the Swift coverage badge."
@@ -1387,7 +1390,12 @@ jobs:
             2[0-9][0-9]) ;;
             *) echo "::error::CircleCI pipeline request failed (HTTP $http_status)" >&2; exit 1 ;;
           esac
-          pipeline_id="$(jq -er '.id' "$create_body")"
+          # HTTP 200 means CircleCI accepted the request but created no pipeline.
+          pipeline_id="$(jq -r '.id // empty' "$create_body")"
+          if [[ -z "$pipeline_id" ]]; then
+            echo "::notice title=Swift coverage skipped::CircleCI created no pipeline (HTTP $http_status). Skipping the Swift coverage badge."
+            exit 0
+          fi
           echo "CircleCI pipeline: $pipeline_id"
 
           job_number=''

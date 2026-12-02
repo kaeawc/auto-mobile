@@ -288,10 +288,10 @@ These need a login or a credential.
 
 1. **Project Settings → Advanced:** confirm "Enable dynamic config using setup
    workflows" is **On** (already required).
-2. **Project Settings → Triggers → Add scheduled trigger:** name `nightly-macos`,
-   branch `main`, daily at 00:00 UTC (the old `nightly.yml` cron), pipeline
-   parameter `run-nightly-macos` = `true` (boolean). Until this exists the nightly
-   macOS jobs do not run anywhere.
+2. **Project Settings → Project Setup → Schedule trigger** on the `auto-mobile`
+   pipeline: name `nightly-macos`, branch `main`, cron `0 0 * * *` (00:00 UTC),
+   pipeline parameter `run-nightly-macos` = `true` (boolean). Until this exists the
+   nightly macOS jobs do not run anywhere.
 3. **Project Settings → Advanced:** leave "Auto-cancel redundant workflows" as it
    is; post-merge coalescing does not rely on it.
 4. After the first nightly, check that the `xcode: "26.6"` image still exists

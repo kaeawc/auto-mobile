@@ -32,12 +32,24 @@ CircleCI fails the workflow as `Unauthorized` when a restriction does not match
 
 ## Project settings (CircleCI web app)
 
+The project is a GitHub App project: its API slug is
+`circleci/R55Q6RTXawoLWvNicUdkkX/YB2tZkU19HuMZ5pzWSYrDC` (organization id, then project id), not
+`gh/<owner>/<repo>`.
+
+- **Organization Settings → VCS Connections:** the CircleCI GitHub App is installed on the
+  `auto-mobile-oss` organization for the `auto-mobile` repository.
+- **Project Settings → Project Setup:** one pipeline, `auto-mobile`, with config source and checkout
+  source `auto-mobile` and config file `.circleci/config.yml`. Its definition id,
+  `2839fad4-b206-4878-aa3a-3ff96bcdf6a2`, is what `merge.yml` passes to the `pipeline/run` API to
+  start the Swift coverage pipeline. Triggers:
+  - GitHub trigger "PR opened or pushed to, default branch and tag pushes", so branch pushes
+    without a PR do not spend macOS credits.
+  - Schedule trigger `nightly-macos` (see [macOS capacity plan](macos-capacity-plan.md#owner-steps)).
 - **Project Settings → Advanced:**
   - "Enable dynamic config using setup workflows": **On** (required by `.circleci/config.yml`).
   - "Build forked pull requests": **On**.
   - "Pass secrets to builds from forked pull requests": **Off**, the default
     ([open source docs](https://circleci.com/docs/guides/integration/oss/)).
-  - "Only build pull requests": **On**, so branch pushes without a PR do not spend macOS credits.
 - **Project Settings → Environment Variables:** empty; the executor pins signing off.
 - **Organization Settings → Contexts:** none, unless release jobs move (above).
 

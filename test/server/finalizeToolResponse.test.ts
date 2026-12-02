@@ -6075,16 +6075,172 @@ describe("actions-compact-metadata", () => {
     expect(second.freshness).toEqual(realTapOns.second.freshness);
     expect(second.gfxMetrics).toEqual(realTapOns.second.gfxMetrics);
   });
-  test("a different top activity sends backStack in full with the new capturedAt", () => {
-    emit(realAction("first"));
+  // #19468: moving within the current app no longer resends the Settings and launcher tasks.
+  function movedWithinCurrentTask() {
     const moved = structuredClone(realTapOns.second.backStack);
     moved.currentActivity.name = "dev.jasonpearson.automobile.playground.OtherActivity";
     moved.activities[0].name = moved.currentActivity.name;
+    return moved;
+  }
+  test("a different top activity sends only the current task, with the new capturedAt", () => {
+    emit(realAction("first"));
+    const moved = movedWithinCurrentTask();
     const sent = observation(emit(realAction("second", { backStack: moved }))).backStack;
-    expect(sent).toEqual(moved);
+    expect(sent).toEqual({
+      ...moved,
+      tasks: [moved.tasks[0]],
+      activities: [moved.activities[0]],
+      otherTasksUnchanged: true,
+    });
     expect((sent as { capturedAt: number }).capturedAt).toBe(
       realTapOns.second.backStack.capturedAt,
     );
+  });
+  test("the record keeps every task after a current-task-only backStack", () => {
+    emit(realAction("first"));
+    const moved = movedWithinCurrentTask();
+    emit(realAction("second", { backStack: moved }));
+    expect(records.get("s1")?.blocks.backStack).toEqual(moved);
+    expect(observation(emit(realAction("second", { backStack: moved })))).not.toHaveProperty(
+      "backStack",
+    );
+  });
+  test("a change to another task sends backStack in full", () => {
+    emit(realAction("first"));
+    const moved = movedWithinCurrentTask();
+    moved.tasks = moved.tasks.slice(0, 2);
+    moved.activities = moved.activities.slice(0, 2);
+    expect(observation(emit(realAction("second", { backStack: moved }))).backStack).toEqual(moved);
+  });
+  test("a switch to another existing task sends backStack in full, keeping recency order", () => {
+    emit(realAction("first"));
+    const switched = structuredClone(realTapOns.second.backStack);
+    switched.tasks = [switched.tasks[1], switched.tasks[0], ...switched.tasks.slice(2)];
+    switched.currentTaskId = switched.tasks[0].id;
+    expect(observation(emit(realAction("second", { backStack: switched }))).backStack).toEqual(
+      switched,
+    );
+  });
+  test("a backStack that is only the current task is sent as it is", () => {
+    const alone = (name: string) => {
+      const stack = structuredClone(realTapOns.second.backStack);
+      stack.tasks = stack.tasks.slice(0, 1);
+      stack.activities = [{ ...stack.activities[0], name }];
+      return stack;
+    };
+    emit(realAction("first", { backStack: alone("A") }));
+    expect(observation(emit(realAction("second", { backStack: alone("B") }))).backStack).toEqual(
+      alone("B"),
+    );
+  });
+  // #19468: device facts a new screen does not change.
+  const deviceFacts = {
+    rotation: 0,
+    wakefulness: "Awake",
+    wakefulnessSource: "hierarchy",
+    intentChooserDetected: false,
+    notificationPermissionDetected: false,
+  };
+  function withFacts(extra: Record<string, unknown> = {}) {
+    const payload = action();
+    payload.observation = { ...(payload.observation as object), ...deviceFacts, ...extra };
+    return payload;
+  }
+  test("unchanged device facts are omitted after the first response", () => {
+    expect(observation(emit(withFacts()))).toMatchObject(deviceFacts);
+    const repeated = observation(emit(withFacts()));
+    for (const key of Object.keys(deviceFacts)) {
+      expect(repeated).not.toHaveProperty(key);
+    }
+    expect(observation(emit(withFacts({ rotation: 1 }))).rotation).toBe(1);
+  });
+  test("a detected chooser or permission prompt is sent on every response", () => {
+    const detected = { intentChooserDetected: true, notificationPermissionDetected: true };
+    emit(withFacts(detected));
+    expect(observation(emit(withFacts(detected)))).toMatchObject(detected);
+  });
+  const noFrames = {
+    packageName: "com.google.android.deskclock",
+    percentile50thMs: null,
+    percentile90thMs: null,
+    percentile95thMs: null,
+    percentile99thMs: null,
+    missedVsyncCount: null,
+    slowUiThreadCount: null,
+    frameDeadlineMissedCount: null,
+    pollCount: 3,
+    stabilityWaitMs: 120,
+    isStable: false,
+    idleEndReason: "noFrameStats",
+  };
+  test("gfxMetrics that measured no frame is left out, even on the first response", () => {
+    expect(observation(emit(action()))).toHaveProperty("gfxMetrics");
+    records.clear();
+    const payload = action();
+    (payload.observation as Record<string, unknown>).gfxMetrics = noFrames;
+    expect(observation(emit(payload))).not.toHaveProperty("gfxMetrics");
+    expect(observation(emit(payload))).not.toHaveProperty("gfxMetrics");
+  });
+  test("unstable gfxMetrics with one measured frame field is still sent", () => {
+    const payload = action();
+    (payload.observation as Record<string, unknown>).gfxMetrics = {
+      ...noFrames,
+      percentile50thMs: 4950,
+    };
+    emit(payload);
+    expect(observation(emit(payload)).gfxMetrics).toMatchObject({ percentile50thMs: 4950 });
+  });
+  test("compaction off still sends gfxMetrics that measured no frame", () => {
+    serverConfig.setActionsCompactMetadataEnabled(false);
+    const payload = action();
+    (payload.observation as Record<string, unknown>).gfxMetrics = noFrames;
+    expect(observation(emit(payload)).gfxMetrics).toEqual(noFrames);
+  });
+  test("a diff that changes a compacted field updates the record the next full response compares to", () => {
+    const record = { deviceId: "phone-a", blocks: { rotation: 0, wakefulness: "Awake" } };
+    records.set("s1", record);
+    const diffPayload = {
+      success: true,
+      observation: {
+        isDiff: true,
+        deviceId: "phone-a",
+        skeleton: [],
+        changed: [],
+        fields: { rotation: { from: 0, to: 1 }, wakefulness: { from: "Awake", to: undefined } },
+      },
+    };
+    serverConfig.setActionsDiffObserveEnabled(false);
+    emit(diffPayload);
+    expect(records.get("s1")?.blocks.rotation).toBe(1);
+    expect(records.get("s1")?.blocks).not.toHaveProperty("wakefulness");
+    // The client holds rotation 1 now, so a full response back at 0 must say so.
+    expect(observation(emit(withFacts())).rotation).toBe(0);
+  });
+  test("a screen_changed full response leaves out every device fact unchanged since the last call", () => {
+    serverConfig.setActionsDiffObserveEnabled(true);
+    const onScreen = (activityName: string) => {
+      const payload = withFacts();
+      (payload.observation as Record<string, unknown>).activeWindow = {
+        appId: "com.example",
+        activityName,
+      };
+      return payload;
+    };
+    emit(onScreen("ListActivity"));
+    const full = observation(emit(onScreen("DetailActivity")));
+    expect(full.isDiff).not.toBe(true);
+    expect((full.activeWindow as Record<string, unknown>).activityName).toBe("DetailActivity");
+    for (const key of [
+      ...Object.keys(deviceFacts),
+      "insets",
+      "systemInsets",
+      "backStack",
+      "gfxMetrics",
+      "deviceLock",
+      "accessibilityState",
+    ]) {
+      expect(full).not.toHaveProperty(key);
+    }
   });
   test("a partial backStack is always sent even when only capturedAt differs", () => {
     const partial = (capturedAt: number) => ({

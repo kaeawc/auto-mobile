@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -95,7 +96,7 @@ class LibraryActivity : ComponentActivity() {
           entries,
           actionFailed,
           ::open,
-          ::share,
+          { share(it) },
           ::delete,
           ReceivedContentActions(
             report = { actionFailed = !received.report(it) },
@@ -118,23 +119,15 @@ class LibraryActivity : ComponentActivity() {
         pendingExport?.let { exported ->
           ShareWarningDialog(exported, send = { send(exported) }, cancel = ::cancelShare)
         }
-        PendingTermsDialog()
+        pendingTerms?.let { entry ->
+          TermsDialog(
+            read = { actionFailed = !launchTermsOfUse(this) },
+            accept = { share(entry, acceptTerms = true) },
+            cancel = { pendingTerms = null },
+          )
+        }
       }
     }
-  }
-
-  @Composable
-  private fun PendingTermsDialog() {
-    val entry = pendingTerms ?: return
-    TermsDialog(
-      read = { actionFailed = !launchTermsOfUse(this) },
-      accept = {
-        pendingTerms = null
-        services.terms.accept()
-        share(entry)
-      },
-      cancel = { pendingTerms = null },
-    )
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -173,7 +166,12 @@ class LibraryActivity : ComponentActivity() {
     super.onDestroy()
   }
 
-  private fun share(entry: LibraryEntry) {
+  /** [acceptTerms] records the user's acceptance from the terms dialog before sharing (#19269). */
+  private fun share(entry: LibraryEntry, acceptTerms: Boolean = false) {
+    if (acceptTerms) {
+      pendingTerms = null
+      services.terms.accept()
+    }
     if (preparingShare || sharedName != null || pendingExport != null) return
     if (!services.terms.accepted()) {
       pendingTerms = entry
@@ -296,27 +294,9 @@ internal fun LibraryScreen(
       )
     }
     if (localNetworkDenied) item { Text(stringResource(R.string.local_network_denied)) }
-    item {
-      ListItem(
-        headlineContent = { Text(stringResource(R.string.open_source_licenses)) },
-        modifier = Modifier.fillMaxWidth().testTag("open-licenses").clickable { openLicenses() },
-      )
-    }
-    item {
-      ListItem(
-        headlineContent = { Text(stringResource(R.string.security_policy)) },
-        modifier =
-          Modifier.fillMaxWidth().testTag("open-security-policy").clickable {
-            openSecurityPolicy()
-          },
-      )
-    }
-    item {
-      ListItem(
-        headlineContent = { Text(stringResource(R.string.terms_of_use)) },
-        modifier = Modifier.fillMaxWidth().testTag("open-terms").clickable { openTerms() },
-      )
-    }
+    item { SettingsLinkRow(R.string.open_source_licenses, "open-licenses", openLicenses) }
+    item { SettingsLinkRow(R.string.security_policy, "open-security-policy", openSecurityPolicy) }
+    item { SettingsLinkRow(R.string.terms_of_use, "open-terms", openTerms) }
     item {
       ListItem(
         headlineContent = { Text(stringResource(R.string.contact)) },
@@ -336,6 +316,15 @@ internal fun LibraryScreen(
       }
     }
   }
+}
+
+/** A settings row that opens another screen or a published page. */
+@Composable
+private fun SettingsLinkRow(@StringRes label: Int, tag: String, open: () -> Unit) {
+  ListItem(
+    headlineContent = { Text(stringResource(label)) },
+    modifier = Modifier.fillMaxWidth().testTag(tag).clickable { open() },
+  )
 }
 
 /** The confirmation a row's menu asked for; at most one is open at a time. */

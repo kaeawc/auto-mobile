@@ -2,6 +2,7 @@ package dev.jasonpearson.automobile.protoviewer
 
 import android.app.ActivityManager
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -103,6 +104,8 @@ class LibraryActivityTest {
     assertEquals(TERMS_OF_USE_URL, shadowOf(activity).nextStartedActivity.dataString)
     compose.onNodeWithTag("accept-terms").performClick()
     assertTrue(terms.accepted())
+    // The dialog's click starts the share one main-looper turn later than a menu click does.
+    shadowOf(Looper.getMainLooper()).idle()
     val chooser = shadowOf(activity).nextStartedActivity
     assertEquals(Intent.ACTION_CHOOSER, chooser.action)
     shadowOf(activity).receiveResult(chooser, android.app.Activity.RESULT_OK, Intent())

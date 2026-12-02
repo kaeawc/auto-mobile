@@ -236,8 +236,9 @@ function isHomeChord(key: InputKeyName, modifiers: readonly InputKeyModifier[]):
   return key === "h" && modifiers.length === 1 && modifiers[0] === "meta";
 }
 
-const defaultInputKeyIosClientFactory: InputKeyIosClientFactory = (device) =>
-  IOSCtrlProxyClient.getInstance(device);
+const defaultIosClient = (device: BootedDevice) => IOSCtrlProxyClient.getInstance(device);
+
+const defaultInputKeyIosClientFactory: InputKeyIosClientFactory = defaultIosClient;
 
 /** Shapes a runner reply that is not an indeterminate dispatch into an InputKeyResult. */
 function iosInputKeyResult(
@@ -318,7 +319,7 @@ export class InputKey {
     this.iosForegroundApp =
       iosForegroundApp ??
       (async (signal) => {
-        const response = await IOSCtrlProxyClient.getInstance(device).requestHierarchySync(
+        const response = await defaultIosClient(device).requestHierarchySync(
           undefined,
           true,
           signal,

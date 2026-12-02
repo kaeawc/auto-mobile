@@ -54,7 +54,7 @@ internal class PrototypeWebViewRequests(
         fetched.body.close()
         return blocked(current, mainFrame)
       }
-      if (fetched.status !in 300..399) return subresource(fetched, mainFrame)
+      if (fetched.status !in 300..399) return subresource(fetched, mainFrame, headers)
       fetched.body.close()
       val next =
         fetched.redirectLocation?.let { resolve(current, it) }
@@ -74,13 +74,15 @@ internal class PrototypeWebViewRequests(
 
   /**
    * WebView does not say whether a subresource is a frame, so a pinned page serves subresources
-   * only when their type cannot be a document that holds links.
+   * only when their type cannot be a document that holds links. SVG can hold links, so it is served
+   * only to an image fetch, whose Accept header names images first; a frame asks for HTML first.
    */
   private fun subresource(
     fetched: PrototypeWebFetchResult,
     mainFrame: Boolean,
+    requestHeaders: Map<String, String>,
   ): PrototypeWebIntercept {
-    if (mainFrame || !pinned || pinnedSubresource(fetched.headers))
+    if (mainFrame || !pinned || pinnedSubresource(fetched.headers, requestHeaders))
       return PrototypeWebIntercept(fetched)
     fetched.body.close()
     return empty(403, "Forbidden")
@@ -127,16 +129,19 @@ private val pinnedFontTypes =
   )
 
 /**
- * Images (SVG included), styles, fonts and media; a missing type would be sniffed, so it is
- * refused.
+ * Images, styles, fonts and media; a missing type would be sniffed, so it is refused. SVG is served
+ * only when [requestHeaders] ask for an image: an SVG document in a frame could follow its links.
  */
-internal fun pinnedSubresource(headers: Map<String, String>): Boolean {
+internal fun pinnedSubresource(
+  headers: Map<String, String>,
+  requestHeaders: Map<String, String>,
+): Boolean {
   val type =
-    headers.entries
-      .firstOrNull { it.key.equals("Content-Type", true) }
-      ?.value
-      ?.substringBefore(';')
-      ?.trim()
-      ?.lowercase() ?: return false
+    headerValue(headers, "Content-Type")?.substringBefore(';')?.trim()?.lowercase() ?: return false
+  if (type.startsWith("image/svg"))
+    return headerValue(requestHeaders, "Accept")?.trim()?.lowercase()?.startsWith("image/") == true
   return pinnedSubresourceTypes.any { type.startsWith(it) } || type in pinnedFontTypes
 }
+
+private fun headerValue(headers: Map<String, String>, name: String): String? =
+  headers.entries.firstOrNull { it.key.equals(name, true) }?.value

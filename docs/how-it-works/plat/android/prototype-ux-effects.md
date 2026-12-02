@@ -212,6 +212,7 @@ The Android app shell and CtrlProxy accessibility overlay omit the module.
   A link tap or form submission is blocked even inside `allowedOrigins`, and no subframe loads.
   A link to a `#fragment` of the current page still scrolls.
   On Android a pinned page serves subresources only as images, CSS, fonts, audio or video.
+  It serves SVG only to a request whose `Accept` header names images first, so an SVG cannot be a frame.
   The authored URL, its redirects, a new `url` from state, reload and `webview.back` still load.
   Debug and `.dev` builds follow links inside `allowedOrigins`. See the
   [store web access decision](../../../devlog/2026-12-02-protoviewer-store-web-access.md).

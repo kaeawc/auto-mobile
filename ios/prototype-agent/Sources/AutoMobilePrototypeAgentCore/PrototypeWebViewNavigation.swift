@@ -79,6 +79,12 @@ final class PrototypeWebViewNavigation {
         return url.prefix { $0 != "#" } == current.prefix { $0 != "#" }
     }
 
+    /// Whether a page-initiated navigation counts as followed. Only a link to a fragment of the
+    /// current document is exempt: a form submitted to the current URL is still a followed navigation.
+    nonisolated static func followed(_ url: String, current: String?, link: Bool, form: Bool) -> Bool {
+        form || (link && !sameDocument(url, current: current))
+    }
+
     func started(_ url: String) {
         guard permits(url, mainFrame: true), !loading else { return }
         blockedURL = nil

@@ -56,6 +56,16 @@ final class PrototypeWebViewNavigationTests: XCTestCase {
         XCTAssertFalse(PrototypeWebViewNavigation.sameDocument("\(page)#top", current: nil))
     }
 
+    func testOnlyAFragmentLinkIsExemptFromFollowing() {
+        let page = "https://example.com/a"
+        let nav = PrototypeWebViewNavigation.self
+        XCTAssertFalse(nav.followed("\(page)#top", current: page, link: true, form: false))
+        XCTAssertTrue(nav.followed("https://example.com/b", current: page, link: true, form: false))
+        XCTAssertTrue(nav.followed(page, current: page, link: false, form: true))
+        XCTAssertTrue(nav.followed("\(page)#top", current: page, link: false, form: true))
+        XCTAssertFalse(nav.followed("https://example.com/b", current: page, link: false, form: false))
+    }
+
     @MainActor
     func testPresentationKeepsTheWebViewModulePinned() {
         for pinned in [false, true] {

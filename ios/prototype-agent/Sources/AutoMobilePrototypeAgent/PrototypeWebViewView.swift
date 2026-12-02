@@ -145,11 +145,12 @@
                 let target = action.targetFrame
                 let mainFrame = target?.isMainFrame ?? action.sourceFrame.isMainFrame
                 let url = action.request.url?.absoluteString ?? ""
-                let followed = [.linkActivated, .formSubmitted, .formResubmitted].contains(action.navigationType)
+                let link = action.navigationType == .linkActivated
+                let form = [.formSubmitted, .formResubmitted].contains(action.navigationType)
                 let allowed = navigation?.permits(
-                    url, mainFrame: mainFrame, newAttempt: followed,
-                    followed: followed && !PrototypeWebViewNavigation.sameDocument(
-                        url, current: webView.url?.absoluteString
+                    url, mainFrame: mainFrame, newAttempt: link || form,
+                    followed: PrototypeWebViewNavigation.followed(
+                        url, current: webView.url?.absoluteString, link: link, form: form
                     )
                 )
                 guard allowed == true, target != nil, !action.shouldPerformDownload else {

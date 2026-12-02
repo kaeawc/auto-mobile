@@ -107,7 +107,7 @@ internal class PrototypeWebViewClient(
     if (mainFrame && !current.matches(url) && request.method in setOf("GET", "HEAD"))
       return PrototypeWebFetchResult(403, "Forbidden").webResponse()
     if (mainFrame && module.pinned && request.method !in setOf("GET", "HEAD"))
-      return blockPinnedSubmission(view, url)
+      return blockPinnedSubmission(view, current, url)
     val result = serve(request, url, current.depth)
 
     if (inactive || (mainFrame && current !== hop)) {
@@ -123,8 +123,9 @@ internal class PrototypeWebViewClient(
    * A POST form never reaches shouldOverrideUrlLoading. A pinned page reports it as blocked, and
    * the 204 keeps the current page instead of committing an error page.
    */
-  private fun blockPinnedSubmission(view: WebView, url: String): WebResourceResponse {
-    view.post { if (!inactive) navigation.blocked(url) }
+  private fun blockPinnedSubmission(view: WebView, current: Hop, url: String): WebResourceResponse {
+    // A newer navigation that replaced the page owns its status, so a stale block is dropped.
+    view.post { if (!inactive && current === hop) navigation.blocked(url) }
     return PrototypeWebFetchResult(204, "No Content").webResponse()
   }
 

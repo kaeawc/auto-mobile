@@ -32,7 +32,8 @@ web view. The main frame loads the authored URL, its redirects, a new `url` writ
 and back. A link tap or form submission is blocked and runs `onBlockedNavigation`, even inside
 `allowedOrigins`; a link to a fragment of the current page still works. No subframe document loads: iOS cancels subframe navigations, and Android, which
 cannot tell a frame from other subresources, serves a pinned page's subresources only as images,
-CSS, fonts, audio or video. On iOS, `links.open` in a store build always opens web URLs externally,
+CSS, fonts, audio or video. SVG can hold links, so Android serves it only to a request whose `Accept`
+header names images first, as an image fetch does; a frame asks for HTML first. On iOS, `links.open` in a store build always opens web URLs externally,
 so `inApp` reports `fallback`. Dev builds keep link navigation inside `allowedOrigins` and the
 in-app browser.
 

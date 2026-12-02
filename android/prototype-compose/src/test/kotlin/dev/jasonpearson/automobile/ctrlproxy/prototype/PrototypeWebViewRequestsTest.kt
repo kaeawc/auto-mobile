@@ -70,7 +70,6 @@ class PrototypeWebViewRequestsTest {
     }
     for (type in
       listOf(
-        "image_svg+xml",
         "image_png",
         "text_css",
         "font_woff2",
@@ -83,6 +82,18 @@ class PrototypeWebViewRequestsTest {
         pinned.serve("$first/$type", "GET", emptyMap(), false).response.status,
       )
     }
+    val svg = "$first/image_svg+xml"
+    val image = mapOf("Accept" to "image/avif,image/webp,image/svg+xml,image/*,*/*;q=0.8")
+    val frame = mapOf("Accept" to "text/html,application/xhtml+xml,image/svg+xml;q=0.9,*/*;q=0.8")
+    assertEquals(200, pinned.serve(svg, "GET", image, false).response.status)
+    for (headers in listOf(frame, emptyMap())) {
+      assertEquals(
+        headers.toString(),
+        403,
+        pinned.serve(svg, "GET", headers, false).response.status,
+      )
+    }
+    assertEquals(200, requests(pinned = false).serve(svg, "GET", frame, false).response.status)
     assertEquals(200, pinned.serve("$first/text_html", "GET", emptyMap(), true).response.status)
     assertEquals(
       200,

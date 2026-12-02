@@ -17,7 +17,7 @@ internal suspend fun PrototypeController.captureHiddenOrFail(
   capture: suspend () -> ScreenshotCallbackResult,
 ): PrototypeHiddenCapture<ScreenshotCallbackResult> =
   try {
-    withHiddenForCapture(ScreenshotController.CAPTURE_TIMEOUT_MS, capture)
+    withHiddenForCapture(ScreenshotController.CAPTURE_TIMEOUT_MS, block = capture)
   } catch (error: PrototypeCaptureTimeoutException) {
     Log.w("CtrlProxy", "Hidden screenshot did not complete in time; failing this capture", error)
     PrototypeHiddenCapture(ScreenshotCallbackResult.Failed(null), prototypeExcluded = false)

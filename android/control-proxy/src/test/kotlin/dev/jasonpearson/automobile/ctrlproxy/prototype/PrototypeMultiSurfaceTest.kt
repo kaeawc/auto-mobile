@@ -520,10 +520,11 @@ class PrototypeMultiSurfaceTest {
       delay(2_550L)
       hosts.forEach { host -> host.restoreJobs.forEach { it.complete(Unit) } }
     }
-    val captured = controller.withHiddenForCapture(2_500L) {
-      delay(2_450L)
-      "pixels"
-    }
+    val captured =
+      controller.withHiddenForCapture(2_500L) {
+        delay(2_450L)
+        "pixels"
+      }
     // The restores outlast the 2.5 s deadline, yet the frame taken at 2.45 s is not discarded.
     assertEquals(PrototypeHiddenCapture("pixels", true), captured)
     assertEquals(2_550L, testScheduler.currentTime)

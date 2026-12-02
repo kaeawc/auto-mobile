@@ -108,8 +108,8 @@ const val DEFAULT_HIDE_FRAME_TIMEOUT_MILLIS = 500L
 const val DEFAULT_MAX_HIDDEN_MILLIS = 5_000L
 
 /**
- * How long a hidden capture waits, in total, for its restores to run on main before replying. It
- * is one budget for every stacked surface, so a capture that used the whole
+ * How long a hidden capture waits, in total, for its restores to run on main before replying. It is
+ * one budget for every stacked surface, so a capture that used the whole
  * [dev.jasonpearson.automobile.ctrlproxy.ScreenshotController.CAPTURE_TIMEOUT_MS] still replies
  * inside the daemon's 3 s CtrlProxy wait.
  */
@@ -300,8 +300,8 @@ interface PrototypeHost : PrototypeHostLifecycle, PrototypeClipboardHost {
    * the window is never left hidden. The restore is awaited, also when the caller was cancelled, so
    * an `observe` or a gesture right after the capture sees the window; a main thread that is still
    * starved is not waited on past [DEFAULT_RESTORE_AWAIT_MILLIS]. A caller that stacks hosts passes
-   * one [restores] to all of them and awaits it once, so they share that bound; the host then
-   * only queues its restore.
+   * one [restores] to all of them and awaits it once, so they share that bound; the host then only
+   * queues its restore.
    */
   suspend fun <T> withHiddenForCapture(
     frameTimeoutMillis: Long = DEFAULT_HIDE_FRAME_TIMEOUT_MILLIS,

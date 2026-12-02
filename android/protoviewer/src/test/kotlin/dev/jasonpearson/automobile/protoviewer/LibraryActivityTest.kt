@@ -2,7 +2,6 @@ package dev.jasonpearson.automobile.protoviewer
 
 import android.app.ActivityManager
 import android.content.Intent
-import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -100,20 +99,34 @@ class LibraryActivityTest {
     compose.onNodeWithText("Accept the terms of use?").assertIsDisplayed()
     assertNull(shadowOf(activity).nextStartedActivity)
     assertTrue(exports.files.isEmpty())
-    compose.onNodeWithTag("read-terms").performClick()
-    assertEquals(TERMS_OF_USE_URL, shadowOf(activity).nextStartedActivity.dataString)
     compose.onNodeWithTag("accept-terms").performClick()
+    compose.waitForIdle()
     assertTrue(terms.accepted())
-    // The dialog's click starts the share one main-looper turn later than a menu click does.
-    shadowOf(Looper.getMainLooper()).idle()
+    compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
     val chooser = shadowOf(activity).nextStartedActivity
+    assertNotNull("no chooser after accepting; exports=${exports.files.keys}", chooser)
     assertEquals(Intent.ACTION_CHOOSER, chooser.action)
     shadowOf(activity).receiveResult(chooser, android.app.Activity.RESULT_OK, Intent())
     compose.waitForIdle()
     openMenu()
     compose.onNodeWithText("Share").performClick()
     compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
-    assertEquals(Intent.ACTION_CHOOSER, shadowOf(activity).nextStartedActivity.action)
+    assertEquals(Intent.ACTION_CHOOSER, shadowOf(activity).nextStartedActivity?.action)
+  }
+
+  @Test
+  fun readingTheTermsOpensThePublishedPageAndKeepsAsking() {
+    repository.prototypes[FIRST] = Fixtures.prototype()
+    val activity = launch()
+    openMenu()
+    compose.onNodeWithText("Share").performClick()
+    compose.onNodeWithTag("read-terms").performClick()
+    val page = shadowOf(activity).nextStartedActivity
+    assertEquals(Intent.ACTION_VIEW, page.action)
+    assertEquals(TERMS_OF_USE_URL, page.dataString)
+    assertFalse(terms.accepted())
+    assertTrue(exports.files.isEmpty())
+    compose.onNodeWithText("Accept the terms of use?").assertIsDisplayed()
   }
 
   @Test

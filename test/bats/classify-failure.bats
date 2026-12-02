@@ -209,6 +209,17 @@ JSON
   [[ "$output" == *"RERUN-DONT-FIX — Ubuntu mirror stalled"* ]]
 }
 
+@test "a corrupt system-image download in the Live Idle Release nightly classifies as rerun (#19481)" {
+  fixture="$BATS_TEST_TMPDIR/issue-19481-run.json"
+  cat > "$fixture" <<'JSON'
+{"headBranch":"main","jobs":[{"databaseId":64,"name":"Live Idle Release Check","conclusion":"failure","steps":[{"name":"Run ./.github/actions/android-emulator","conclusion":"failure"}]}]}
+JSON
+  local avd_log=$'Warning: An error occurred while preparing SDK package Google APIs Intel x86_64 Atom System Image: Error reading Zip content from a SeekableByteChannel.\nerror: could not connect to TCP port 5554: Connection refused'
+  run env PATH="$FAKE_BIN:$PATH" CLASSIFY_FIXTURE="$fixture" FAKE_ANNOTATION='Process completed with exit code 1.' FAKE_NO_TIMESTAMP_LOG="$avd_log" bash "$SCRIPT" 609
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Live Idle Release Check → "*"RERUN-DONT-FIX — emulator SDK system-image download corruption"* ]]
+}
+
 @test "Ubuntu apt mirror stalls in the XMLStarlet and fast-validation installs classify as rerun (#17930)" {
   fixture="$BATS_TEST_TMPDIR/issue-17930-run.json"
   cat > "$fixture" <<'JSON'

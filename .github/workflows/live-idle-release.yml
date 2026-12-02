@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   build-control-proxy-apk:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'kaeawc/auto-mobile')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'auto-mobile-oss/auto-mobile')
     uses: ./.github/workflows/build-control-proxy-apk.yml
     secrets:
       GRADLE_ENCRYPTION_KEY: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
@@ -47,7 +47,7 @@ jobs:
 
   live-idle-release:
     name: "Live Idle Release Check"
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'kaeawc/auto-mobile')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'auto-mobile-oss/auto-mobile')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # No continue-on-error (#11368): a failed scenario fails this job and the run. The shared

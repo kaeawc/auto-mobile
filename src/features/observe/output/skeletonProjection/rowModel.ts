@@ -64,6 +64,14 @@ export interface SkeletonAccumulator {
   enabled?: false;
   /** The Android IME or an application window covers every coordinate action on this app row. */
   occluded?: true;
+  /** The label came from a descendant node (#19469), not from this row's own capture. */
+  inheritedLabel?: true;
+  /** An actionable row with no label of its own or from any descendant (#19469). */
+  unlabeled?: true;
+  /** Less than half of this actionable row is visible (#19469). */
+  clipped?: true;
+  /** Covers (the IME) that hide part of this row without hiding all of it. */
+  partialCovers?: Bounds[];
   /** First element merged into this row; resolves its owning window for cover checks. */
   target?: Element;
   /**

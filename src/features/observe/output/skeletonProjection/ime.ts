@@ -670,6 +670,11 @@ export function coveringImeOccluder(
   return occluder && iosIme && !iosIme.parked ? { ...occluder, bounds: iosIme.bounds } : undefined;
 }
 
+/** A still-tappable row keeps the keyboard's cover so the clipped check can measure it (#19469). */
+function recordPartialCover(acc: SkeletonAccumulator, cover: Bounds): void {
+  acc.partialCovers = [...(acc.partialCovers ?? []), cover];
+}
+
 export function markAppRowsCoveredByIme(
   kept: SkeletonAccumulator[],
   occluder: ImeOccluder | undefined,
@@ -692,6 +697,7 @@ export function markAppRowsCoveredByIme(
         : occluder.bounds;
     const bounds = ios && screen ? clipRectToScreen(acc.bounds, screen) : acc.bounds;
     if (bounds && tapPointOutsideIme(bounds, cover) !== null) {
+      recordPartialCover(acc, cover);
       continue;
     }
     // Every advertised action on a fully covered row requires a coordinate or

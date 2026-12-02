@@ -33,7 +33,7 @@ class PrototypeWebViewNavigationTest {
       onBlockedNavigation =
         listOf(PrototypeEmitAction(name = "blocked", payload = JsonPrimitive("{url}"))),
     )
-  private val navigation = PrototypeWebViewNavigation(node, view) { updates += it }
+  private val navigation = PrototypeWebViewNavigation(node, view, { updates += it })
 
   @Test
   fun blocksResolvedUrlBeforeLoadingAndBindsBlockedAction() {

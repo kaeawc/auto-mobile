@@ -8,7 +8,12 @@ import type { ViewHierarchyNode, ViewHierarchyResult } from "../../models/ViewHi
 
 export type PrototypeBarTapDecision =
   | { kind: "proceed"; point: { x: number; y: number }; warning?: string }
-  | { kind: "refuse"; bar: "status bar" | "navigation bar" };
+  | {
+      kind: "refuse";
+      bar: "status bar" | "navigation bar";
+      /** The control is an app's, not AutoMobile's prototype's. */
+      app?: boolean;
+    };
 
 interface BarBands {
   top: number;
@@ -199,4 +204,67 @@ export function resolvePrototypeTapUnderSystemBar(input: {
     kind: "proceed",
     point: { x: point.x, y: Math.floor((reachableTop + reachableBottom) / 2) },
   };
+}
+
+const ACCESSIBILITY_WINDOW_TYPE_APPLICATION = 1;
+
+function isSystemUiPackage(packageName: string | undefined): boolean {
+  return packageName?.startsWith("com.android.systemui") ?? false;
+}
+
+/**
+ * Whether a captured Android node is drawn by an application window that the status and
+ * navigation bars sit above. SystemUI's own windows (the bars, the shade, the keyguard), the
+ * keyboard and overlay windows are not: their controls legitimately live in the bar bands. A node
+ * in the capture's main tree belongs to the foreground app unless that app is SystemUI.
+ */
+export function isAndroidAppWindowNode(
+  hierarchy: ViewHierarchyResult,
+  node: ViewHierarchyNode | undefined,
+): boolean {
+  if (!node) {
+    return false;
+  }
+  const parser = new ViewHierarchyParser();
+  for (const window of hierarchy.windows ?? []) {
+    let found = false;
+    parser.traverseNode(window.hierarchy, (candidate) => {
+      found ||= candidate === node;
+    });
+    if (found) {
+      return (
+        window.type === ACCESSIBILITY_WINDOW_TYPE_APPLICATION &&
+        !isSystemUiPackage(window.packageName ?? hierarchy.packageName)
+      );
+    }
+  }
+  return !isSystemUiPackage(hierarchy.packageName);
+}
+
+/**
+ * The status-bar judgement for an Android app control (#18901). The visible status bar and a
+ * three-button navigation bar take every touch in their bands, so an app drawn edge to edge
+ * without insets has controls a tap cannot reach. A control partly under a bar is tapped in its
+ * reachable part; one wholly under the status bar or a three-button bar is refused. Only bars the
+ * capture's window metrics prove visible count: without them, and for the gesture navigation bar,
+ * the tap proceeds unchanged.
+ */
+export function resolveAppTapUnderSystemBar(input: {
+  hierarchy: ViewHierarchyResult;
+  bounds: ElementBounds;
+  point: { x: number; y: number };
+}): PrototypeBarTapDecision {
+  const insets = input.hierarchy.insets;
+  if (
+    insets?.available === false ||
+    insets?.source !== "android-window-metrics" ||
+    !insets.systemBars
+  ) {
+    return { kind: "proceed", point: input.point };
+  }
+  const decision = resolvePrototypeTapUnderSystemBar({ ...input, ownedByPrototype: true });
+  // The gesture-bar and unverified warnings speak to prototype controls; an app keeps its tap.
+  return decision.kind === "refuse"
+    ? { ...decision, app: true }
+    : { kind: "proceed", point: decision.point };
 }

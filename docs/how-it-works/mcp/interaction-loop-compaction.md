@@ -31,8 +31,8 @@ blocks in full; a change resends the changed block. The `screenSize`, `display`,
 and observation/device join keys remain present.
 
 Compaction leaves out `gfxMetrics` whose frame-timing fields are all `null`, even
-on the first response. When a `backStack` changed but its other tasks did not, it
-sends only the current task's `tasks` and `activities`, with
+on the first response. When a `backStack` changed but its other tasks and the task
+order did not, it sends only the current task's `tasks` and `activities`, with
 `otherTasksUnchanged: true`; the client keeps the other tasks it holds. A diff's
 `fields` change to one of these blocks updates the record like a delivered block.
 

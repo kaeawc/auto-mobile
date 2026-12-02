@@ -11,6 +11,10 @@ function taskIdOf(entry: unknown, key: "tasks" | "activities"): unknown {
   return isRecord(entry) ? entry[key === "tasks" ? "id" : "taskId"] : undefined;
 }
 
+function taskOrder(block: Record<string, unknown>): unknown[] {
+  return entries(block, "tasks").map((task) => taskIdOf(task, "tasks"));
+}
+
 /** The block's tasks and activities split by whether they belong to `taskId`, in wire form. */
 function splitByTask(block: Record<string, unknown>, taskId: number) {
   const wire = JSON.parse(stringifyToolResponse(block)) as Record<string, unknown>;
@@ -28,7 +32,8 @@ function splitByTask(block: Record<string, unknown>, taskId: number) {
  * reduced to the current task (#19468): moving between screens of one app used to
  * resend every task on the device, the launcher and apps left earlier included.
  * `otherTasksUnchanged: true` marks the reduction. `undefined` when the block
- * cannot be reduced (no current task, a partial capture, or other tasks changed).
+ * cannot be reduced (no current task, a partial capture, other tasks changed, or
+ * the task order changed).
  */
 export function reduceBackStackToCurrentTask(
   block: unknown,
@@ -44,7 +49,9 @@ export function reduceBackStackToCurrentTask(
   const next = splitByTask(block, taskId);
   const before = splitByTask(previous, taskId);
   const othersCount = next.others[0].length + next.others[1].length;
-  if (othersCount === 0 || !isDeepStrictEqual(next.others, before.others)) {
+  // Task order is recency order: a switch to another existing task reorders them.
+  const sameOrder = isDeepStrictEqual(taskOrder(block), taskOrder(previous));
+  if (othersCount === 0 || !sameOrder || !isDeepStrictEqual(next.others, before.others)) {
     return undefined;
   }
   return {

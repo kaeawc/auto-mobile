@@ -6112,6 +6112,15 @@ describe("actions-compact-metadata", () => {
     moved.activities = moved.activities.slice(0, 2);
     expect(observation(emit(realAction("second", { backStack: moved }))).backStack).toEqual(moved);
   });
+  test("a switch to another existing task sends backStack in full, keeping recency order", () => {
+    emit(realAction("first"));
+    const switched = structuredClone(realTapOns.second.backStack);
+    switched.tasks = [switched.tasks[1], switched.tasks[0], ...switched.tasks.slice(2)];
+    switched.currentTaskId = switched.tasks[0].id;
+    expect(observation(emit(realAction("second", { backStack: switched }))).backStack).toEqual(
+      switched,
+    );
+  });
   test("a backStack that is only the current task is sent as it is", () => {
     const alone = (name: string) => {
       const stack = structuredClone(realTapOns.second.backStack);

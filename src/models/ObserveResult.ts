@@ -127,6 +127,16 @@ export interface SkeletonElement {
   affordances: Affordance[];
   /** Fully covered by the Android IME window or the visible iOS keyboard, or an iOS row with no visible tap area: off screen, under a navigation/status/tab bar, scrolled out of its scroll container, or covered by another control; this row has no actionable affordance. */
   occluded?: true;
+  /**
+   * Less than half of this actionable row is visible: the rest is outside an enclosing scroll
+   * container, under the keyboard or an Android app bar, or (iOS) off screen (#19469). Prefer another row or scroll first.
+   */
+  clipped?: true;
+  /**
+   * An actionable row with no label of its own and none on any descendant (#19469). A row
+   * without its own text takes its first labelled descendant's text as `label` instead.
+   */
+  unlabeled?: true;
   /** Present only for a `toggle` affordance: the current checked state. */
   checked?: boolean;
   /** Numeric accessibility state for a range widget, when available. */
@@ -145,8 +155,9 @@ export interface SkeletonElement {
    * `elementId`, or id-less `label`, repeats among other replay-eligible rows.
    * Replay eligibility requires valid bounds and an affordance; a known viewport
    * excludes off-screen rows unless raw element search is enabled. Pass `index`
-   * verbatim to `tapOn({ selector, index })`; it is the 0-based hierarchy-order
-   * rank among eligible selector matches.
+   * verbatim to `tapOn({ selector, index })`; it is the 0-based rank among eligible
+   * selector matches in tapOn's order (topmost window first, then smallest area),
+   * not screen order.
    */
   index?: number;
 }

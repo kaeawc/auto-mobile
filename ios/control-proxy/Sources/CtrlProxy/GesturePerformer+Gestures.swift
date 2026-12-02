@@ -46,6 +46,20 @@ extension GesturePerformer {
         usages == [0xE3, 0x0B]
     }
 
+    /// Cmd+H reached the home screen only when SpringBoard shows its icon list and the app that was
+    /// in front left the foreground. The iPhone Duo keeps the icon list in SpringBoard's snapshot
+    /// behind an app (#19491). A window Home parks on iPad stays `.runningForeground` (#18828), so
+    /// on iPad the icon list alone decides.
+    nonisolated static func homeChordReachedHome(
+        iconListShowing: Bool, previousApp: String?, previousAppStillForeground: Bool, isPad: Bool
+    ) -> Bool {
+        guard iconListShowing else { return false }
+        guard !isPad, let previousApp,
+              previousApp != "com.apple.springboard", previousApp != "com.apple.Spotlight"
+        else { return true }
+        return !previousAppStillForeground
+    }
+
     nonisolated static let homeChordNotDeliveredMessage =
         "Key 'h' with meta was not delivered: the home screen did not appear after Cmd+H. "
             + "This simulator accepts the chord without acting on it (seen on iPhone Duo); "

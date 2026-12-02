@@ -730,4 +730,93 @@ describe("InputKey", () => {
       expect(iosHome).not.toHaveBeenCalled();
     });
   });
+
+  describe("meta+h the runner reported delivered (#19491)", () => {
+    const delivered = mock(async () => ({ success: true }));
+
+    function homeChordInput(
+      foregroundApp: () => Promise<string | undefined>,
+      iosHome = mock(async () => {}),
+    ) {
+      const iosForegroundApp = mock(foregroundApp);
+      const inputKey = new InputKey(iosDevice, {
+        adbFactory: createAdbFactory(new FakeAdbExecutor()),
+        timer: new FakeTimer(),
+        iosClientFactory: () => ({ requestPressKey: delivered }),
+        iosHome,
+        iosForegroundApp,
+      });
+      return { inputKey, iosForegroundApp, iosHome };
+    }
+
+    test("an app still in front takes the Home route and warns", async () => {
+      // On an iPhone Duo the runner sees the icon list while Safari stays in front.
+      const { inputKey, iosHome } = homeChordInput(async () => "com.apple.mobilesafari");
+
+      const result = await inputKey.press("h", 500, undefined, { modifiers: ["meta"] });
+
+      expect(iosHome).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({
+        success: true,
+        key: "h",
+        keyCode: "h",
+        warning: expect.stringContaining("Home button was pressed instead"),
+      });
+    });
+
+    test("an app still in front fails naming it when the Home route fails too", async () => {
+      const { inputKey } = homeChordInput(
+        async () => "com.apple.Preferences",
+        mock(async () => {
+          throw new ActionableError("Home press did not bring SpringBoard to the foreground");
+        }),
+      );
+
+      const result = await inputKey.press("h", 500, undefined, { modifiers: ["meta"] });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("was not delivered");
+      expect(result.error).toContain("com.apple.Preferences is still in front");
+    });
+
+    test("SpringBoard in front keeps the runner's success without pressing Home", async () => {
+      const { inputKey, iosForegroundApp, iosHome } = homeChordInput(
+        async () => "com.apple.springboard",
+      );
+
+      const result = await inputKey.press("h", 500, undefined, { modifiers: ["meta"] });
+
+      expect(iosForegroundApp).toHaveBeenCalledTimes(1);
+      expect(iosHome).not.toHaveBeenCalled();
+      expect(result).toEqual({ success: true, key: "h", keyCode: "h" });
+    });
+
+    test("an unreadable foreground keeps the runner's success", async () => {
+      for (const foregroundApp of [
+        async () => undefined,
+        async () => {
+          throw new Error("hierarchy timed out");
+        },
+      ]) {
+        const { inputKey, iosHome } = homeChordInput(foregroundApp);
+
+        const result = await inputKey.press("h", 500, undefined, { modifiers: ["meta"] });
+
+        expect(iosHome).not.toHaveBeenCalled();
+        expect(result).toEqual({ success: true, key: "h", keyCode: "h" });
+      }
+    });
+
+    test("other delivered chords do not read the foreground", async () => {
+      const { inputKey, iosForegroundApp, iosHome } = homeChordInput(
+        async () => "com.apple.mobilesafari",
+      );
+
+      await inputKey.press("h", 500, undefined, { modifiers: ["meta", "alt"] });
+      await inputKey.press("d", 500, undefined, { modifiers: ["meta"] });
+
+      expect(iosForegroundApp).not.toHaveBeenCalled();
+      expect(iosHome).not.toHaveBeenCalled();
+    });
+  });
 });

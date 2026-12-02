@@ -102,6 +102,11 @@ final class GesturePerformerSymbolsUnavailableWiringTests: XCTestCase {
         // Cmd+H must be verified by the home screen appearing, never trusted from the dispatch (#19062).
         XCTAssertTrue(chordBlock.contains("GesturePerformer.isHomeChord(usages)"))
         XCTAssertTrue(chordBlock.contains("SpringBoardHomeScreenDetector.isShowing(in: springboard)"))
+        // The icon list alone passes on an iPhone Duo with an app in front (#19491).
+        XCTAssertTrue(chordBlock.contains("GesturePerformer.homeChordReachedHome("))
+        let previousApp = try XCTUnwrap(chordBlock.range(of: "let previousApp = elementLocator.foregroundBundleId"))
+        let chordDispatch = try XCTUnwrap(chordBlock.range(of: "try await pressKeyboardChordViaHID("))
+        XCTAssertLessThan(previousApp.lowerBound, chordDispatch.lowerBound)
         XCTAssertTrue(chordBlock.contains("GesturePerformer.homeChordNotDeliveredMessage"))
         XCTAssertTrue(chordBlock.contains("return nil"))
         XCTAssertLessThan(chordEnd.upperBound, focusGuard.lowerBound)

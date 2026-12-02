@@ -301,6 +301,7 @@ describe("iOS Simulator HID routing in actions", () => {
       timer: new FakeTimer(),
       iosClientFactory: () => client,
       iosRawInput: input,
+      iosForegroundApp: async () => "com.apple.springboard",
     }).press("h", undefined, undefined, { modifiers: ["meta"] });
     expect(input.calls).toEqual([]);
     expect(client.getPressKeyHistory()).toEqual([{ key: "h", modifiers: ["meta"] }]);

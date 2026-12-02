@@ -30,8 +30,13 @@ setup() {
 
 @test "every job in the workflow is guarded to dispatch or the upstream repository's schedule" {
   jobs="$(awk '/^jobs:/{j=1; next} j && /^  [a-z-]+:/{n++} END{print n}' "${WORKFLOW}")"
-  guards="$(grep -c "if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'kaeawc/auto-mobile')" "${WORKFLOW}")"
+  guards="$(grep -c "if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'auto-mobile-oss/auto-mobile')" "${WORKFLOW}")"
   [ "${jobs}" -eq "${guards}" ]
+}
+
+@test "the schedule guard names the repository's current owner, not the pre-transfer one (#19481)" {
+  run grep -c "kaeawc/auto-mobile" "${WORKFLOW}"
+  [ "${output}" = "0" ]
 }
 
 @test "the check job reports its own failure (no continue-on-error) and scheduled runs fall back to the dispatch defaults" {

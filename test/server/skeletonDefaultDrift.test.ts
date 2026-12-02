@@ -16,7 +16,24 @@ const definitions: readonly {
   inputSchema: {
     properties?: Record<string, { description?: string; [keyword: string]: unknown } | undefined>;
   };
+  outputSchema?: { properties?: Record<string, unknown> };
 }[] = generatedDefinitions;
+
+/**
+ * Tools whose output embeds an observe-shaped `observation` (its diff arm carries `isDiff`)
+ * without the skeleton default, each with the reason. Every other such tool must declare
+ * `defaultsToSkeletonObservation`: one without it served the full tree and diffed
+ * `layoutWarnings` back into every response (#11637, #17464, #19467).
+ */
+const observationWithoutSkeletonDefault = {
+  explore:
+    "A long-running exploration that returns graph and coverage results; its observation is the last screen it read, not one action's effect.",
+};
+
+function embedsObserveResult(definition: (typeof definitions)[number]): boolean {
+  const observation = definition.outputSchema?.properties?.observation;
+  return observation !== undefined && JSON.stringify(observation).includes('"isDiff"');
+}
 
 const exemptions = {
   observe: "Owns projection at the payload top level, rather than under .observation.",
@@ -74,6 +91,30 @@ describe("skeleton default schema drift", () => {
   test("exemptions still advertise a skeleton default and remain outside the action set", () => {
     for (const name of Object.keys(exemptions)) {
       expect(advertisers.some((definition) => definition.name === name)).toBe(true);
+      expect(SKELETON_DEFAULT_ACTION_TOOLS.has(name)).toBe(false);
+    }
+  });
+
+  test("every tool that returns an observation declares the skeleton default or an exemption", () => {
+    const returnsObservation = definitions
+      .filter(embedsObserveResult)
+      .map(({ name }) => name)
+      .filter((name) => name !== "observe");
+    expect(returnsObservation).toContain("setUIState");
+    // A subset check: some actions advertise a loose `observation` shape that this cannot see.
+    expect(
+      returnsObservation.filter(
+        (name) =>
+          !Object.hasOwn(observationWithoutSkeletonDefault, name) &&
+          !SKELETON_DEFAULT_ACTION_TOOLS.has(name),
+      ),
+    ).toEqual([]);
+  });
+
+  test("observation exemptions still return an observation and stay outside the action set", () => {
+    for (const name of Object.keys(observationWithoutSkeletonDefault)) {
+      const definition = definitions.find((definition) => definition.name === name);
+      expect(definition && embedsObserveResult(definition)).toBe(true);
       expect(SKELETON_DEFAULT_ACTION_TOOLS.has(name)).toBe(false);
     }
   });

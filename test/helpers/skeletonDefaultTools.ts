@@ -1,22 +1,15 @@
 import { ToolRegistry } from "../../src/server/toolRegistry";
-import { registerAppTools } from "../../src/server/appTools";
-import { registerInteractionTools } from "../../src/server/interactionTools";
-import { registerSwipeAtTools } from "../../src/server/swipeAtTools";
-import { registerMultiTouchTools } from "../../src/server/multiTouchTools";
-import { registerBiometricTools } from "../../src/server/biometricTools";
+import { registerAllTools } from "../../src/server/registerAllTools";
 
 /**
- * The tools declaring the `defaultsToSkeletonObservation` trait (#11825), derived from the
- * registry. Callers must wrap their file in `isolateToolRegistry()`.
+ * The tools declaring the `defaultsToSkeletonObservation` trait (#11825), derived from every
+ * registered tool group. A hand-picked subset of groups hid `setUIState` and `siri`, which return
+ * an observation without the trait (#19467). Callers must wrap their file in `isolateToolRegistry()`.
  */
 export function skeletonDefaultActionTools(): ReadonlySet<string> {
-  registerAppTools();
-  registerInteractionTools();
-  registerSwipeAtTools();
-  registerMultiTouchTools();
-  registerBiometricTools();
+  registerAllTools({ daemonMode: true, includeDoctor: true });
   return new Set(
-    [...ToolRegistry["tools"].values()]
+    ToolRegistry.getEveryRegisteredTool()
       .filter((tool) => tool.defaultsToSkeletonObservation === true)
       .map((tool) => tool.name),
   );

@@ -1,11 +1,11 @@
-import { PLAN_RELEVANT } from "./toolRegistryTypes";
+import { PLAN_SKELETON } from "./toolRegistryTypes";
 import { z } from "zod/v4";
 import { ToolRegistry, ProgressCallback } from "./toolRegistry";
 import { SetUIState, type LiveDeadlineSubscriber } from "../features/action/SetUIState";
 import { BootedDevice } from "../models";
 import { createStructuredToolResponse } from "../utils/toolUtils";
 import { defaultAdbClientFactory } from "../utils/android-cmdline-tools/AdbClientFactory";
-import { addDeviceTargetingToSchema } from "../utils/schemaHelpers";
+import { addDeviceTargetingToSchema, responseShapeControlFields } from "../utils/schemaHelpers";
 import {
   elementIdTextFieldsSchema,
   validateElementIdTextSelector,
@@ -51,6 +51,7 @@ export const setUIStateSchema = z
       .min(1, "At least one field is required")
       .describe("Fields to set"),
     scrollDirection: z.enum(["up", "down"]).optional().describe("Initial search scroll direction"),
+    ...responseShapeControlFields,
   })
   .strict();
 
@@ -209,7 +210,8 @@ export function registerFormTools(deps: FormToolDependencies = {}): void {
     addDeviceTargetingToSchema(setUIStateSchema),
     {
       handler: createSetUIStateHandler(deps),
-      ...PLAN_RELEVANT,
+      // It returns the form's observation (#18350), so it shares the action skeleton default (#19467).
+      ...PLAN_SKELETON,
       defaultEnabled: true,
       supportsProgress: true,
       debugOnly: true,

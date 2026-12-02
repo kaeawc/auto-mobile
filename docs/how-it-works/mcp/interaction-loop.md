@@ -185,16 +185,16 @@ other diff carries them. A baseline whose response carried no skeleton never yie
 `unchanged: true`. The advertised diff arm
 requires `skeleton` or `unchanged`.
 
-A skeleton-projected diff leaves bounds-only changes (moves, resizes or both) out of
-`changed`, because the `skeleton` already has the new bounds. The diff drops them for
-nodes with no affordance. It counts them for actionable nodes in
-`relayout: {count, dx?, dy?}`. `dx` and `dy` appear only when every counted change
-shares the same non-zero left or top offset. A resize in place adds neither.
+A skeleton-projected diff leaves reflow-only changes (moves, resizes, new collection
+positions) out of `changed`: the `skeleton` has the new bounds. It drops them for
+nodes with no affordance and counts actionable ones in `relayout: {count, dx?, dy?}`.
+`dx`/`dy` appear only when every counted change shares that non-zero offset.
 
-A delivered action diff leaves out the `added` and `removed` node lists, because
-the `skeleton` already lists every actionable node. In their place it carries
+A delivered action diff leaves out the `added` and `removed` node lists, as the
+`skeleton` lists every actionable node. Instead it carries
 `addedSummary` and `removedSummary`: `{count, labels?}`, with up to 5 distinct
-labels (`label`, else element id), each cut to 60 characters with an ellipsis.
+labels (`label`, else its skeleton row's label, else element id), each cut to 60
+characters with an ellipsis.
 A summary is absent when its list is empty.
 
 A skeleton-projected action that is not a scroll ships the full observation
@@ -269,3 +269,4 @@ These sections are on their own pages:
 - [settleMs excludes the adopted observation's screenshot capture](../../devlog/2026-12-01-settle-excludes-adopted-capture.md)
 - [Stable wait timeout is a result, not an error](../../devlog/2026-11-24-stable-wait-timeout-not-error.md)
 - [Action diffs summarize added and removed nodes](../../devlog/2026-11-24-action-diff-summaries.md)
+- [Action diffs leave out advisory data unless the request asks for it](../../devlog/2026-12-02-action-diff-noise-by-request.md)

@@ -42,7 +42,9 @@ const advertisedClasses = {
   pressButton: "unknown", // Missing button; argument-dependent cases are pinned below.
   rotate: "unknown",
   sendKeys: "inPlace", // Missing commands; argument-dependent cases are pinned below.
+  setUIState: "unknown", // Advertises raw/project since #19467; its classification is unchanged.
   shake: "unknown",
+  siri: "unknown", // Advertises raw/project since #19467; its classification is unchanged.
   systemTray: "unknown",
   // Pinned unknown pending an owner decision on whether coordinate taps should be settle-gated navigation actions.
   tapAt: "unknown",

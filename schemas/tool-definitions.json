@@ -4634,7 +4634,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -7487,7 +7487,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -14223,7 +14223,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -17941,7 +17941,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -29069,7 +29069,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -31801,7 +31801,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -38651,7 +38651,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -42183,7 +42183,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -44641,7 +44641,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -51649,6 +51649,19 @@
           "type": "string",
           "enum": ["up", "down"]
         },
+        "includeExtras": {
+          "description": "Opt in to raw accessibility extras metadata in structuredContent only (default off). Only meaningful with project:'full' or raw:true; text content always omits extras.",
+          "type": "boolean"
+        },
+        "raw": {
+          "description": "Return the raw view hierarchy instead of the compact skeleton",
+          "type": "boolean"
+        },
+        "project": {
+          "description": "Observation projection. 'skeleton' (default) returns a flat, actionable-only list (elementId/label/bounds/affordances) under `skeleton` in place of `viewHierarchy`; 'full' returns the raw view hierarchy under `viewHierarchy`. Each skeleton elementId/label is directly usable as a tapOn selector, except the collapsed keyboard row `<ime>` (drive it with sendKeys); re-request with raw/project:'full' to disambiguate.",
+          "type": "string",
+          "enum": ["full", "skeleton"]
+        },
         "platform": {
           "type": "string",
           "enum": ["android", "ios", "tvos", "visionos"]
@@ -52070,7 +52083,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -54112,7 +54125,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -56020,6 +56033,19 @@
           "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
           "description": "What the user would say to Siri, e.g. an App Shortcut phrase \"Show my orders in Playground\""
         },
+        "includeExtras": {
+          "description": "Opt in to raw accessibility extras metadata in structuredContent only (default off). Only meaningful with project:'full' or raw:true; text content always omits extras.",
+          "type": "boolean"
+        },
+        "raw": {
+          "description": "Return the raw view hierarchy instead of the compact skeleton",
+          "type": "boolean"
+        },
+        "project": {
+          "description": "Observation projection. 'skeleton' (default) returns a flat, actionable-only list (elementId/label/bounds/affordances) under `skeleton` in place of `viewHierarchy`; 'full' returns the raw view hierarchy under `viewHierarchy`. Each skeleton elementId/label is directly usable as a tapOn selector, except the collapsed keyboard row `<ime>` (drive it with sendKeys); re-request with raw/project:'full' to disambiguate.",
+          "type": "string",
+          "enum": ["full", "skeleton"]
+        },
         "platform": {
           "type": "string",
           "enum": ["android", "ios", "tvos", "visionos"]
@@ -56387,7 +56413,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -60126,7 +60152,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -63224,7 +63250,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {
@@ -65516,7 +65542,7 @@
                   }
                 },
                 "relayout": {
-                  "description": "Actionable controls whose only change is their bounds (moved, resized or both), left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
+                  "description": "Actionable controls whose only change is their bounds (moved, resized or both) or their collection row/column position, left out of `changed`; `skeleton` has their new bounds. dx/dy appear when every one shares that non-zero left/top offset, so a resize in place adds neither.",
                   "type": "object",
                   "properties": {
                     "count": {

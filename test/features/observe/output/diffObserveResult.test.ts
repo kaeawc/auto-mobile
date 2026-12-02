@@ -1066,6 +1066,79 @@ describe("diffObserveResult", () => {
     expect(compact.relayout).toEqual({ count: 1 });
   });
 
+  // #19467: toggling Wi-Fi inserts a row above, so every row below moves and is renumbered.
+  test("a move with a new collection row index counts in relayout, beside the real toggle", () => {
+    const tree = (shift: number, checked: boolean) =>
+      obs({
+        "resource-id": "root",
+        bounds: { left: 0, top: 0, right: 100, bottom: 300 },
+        node: [
+          {
+            "resource-id": "switch_widget",
+            checkable: true,
+            checked,
+            clickable: true,
+            actions: ["click"],
+            bounds: { left: 70, top: 0, right: 100, bottom: 20 },
+          },
+          {
+            "resource-id": "row",
+            text: "Add network",
+            clickable: true,
+            actions: ["click"],
+            "collection-row-index": 2 + shift,
+            "collection-item-info": `row=${2 + shift}`,
+            bounds: { left: 0, top: 60 + shift * 40, right: 100, bottom: 100 + shift * 40 },
+          },
+          {
+            "resource-id": "pinned",
+            text: "Saved networks",
+            clickable: true,
+            actions: ["click"],
+            "collection-row-index": 3 + shift,
+            bounds: { left: 0, top: 200, right: 100, bottom: 240 },
+          },
+        ],
+      });
+
+    const compact = diffObserveResult(tree(0, false), tree(1, true), {
+      projectAddedRemoved: true,
+    });
+
+    expect(compact.changed.map((entry) => Object.keys(entry.changes))).toEqual([["checked"]]);
+    expect(compact.relayout).toEqual({ count: 2 });
+  });
+
+  test("a collection index change beside a real attribute change stays in changed", () => {
+    const tree = (row: number, checked: boolean) =>
+      obs({
+        "resource-id": "root",
+        bounds: { left: 0, top: 0, right: 100, bottom: 100 },
+        node: [
+          {
+            "resource-id": "row",
+            text: "Wi-Fi",
+            checkable: true,
+            checked,
+            clickable: true,
+            actions: ["click"],
+            "collection-row-index": row,
+            bounds: { left: 0, top: 60, right: 100, bottom: 100 },
+          },
+        ],
+      });
+
+    const compact = diffObserveResult(tree(1, false), tree(2, true), {
+      projectAddedRemoved: true,
+    });
+
+    expect(compact.relayout).toBeUndefined();
+    expect(Object.keys(compact.changed[0].changes).sort()).toEqual([
+      "checked",
+      "collection-row-index",
+    ]);
+  });
+
   // #11638: a label-less control that shares a generic resource id with a control in
   // a different row must not be paired as "the same switch flipped".
   test("does not re-pair label-less toggles from different rows as a state change (#11638)", () => {

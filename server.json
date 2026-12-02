@@ -6,7 +6,7 @@
   "version": "0.0.96",
   "websiteUrl": "https://kaeawc.github.io/auto-mobile/",
   "repository": {
-    "url": "https://github.com/kaeawc/auto-mobile",
+    "url": "https://github.com/auto-mobile-oss/auto-mobile",
     "source": "github"
   },
   "packages": [

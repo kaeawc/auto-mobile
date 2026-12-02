@@ -573,32 +573,49 @@ function diffNodeSummaryLabel(
   );
 }
 
+/** `[left, top, right, bottom]` from either bounds shape, or undefined. */
+function boundsBox(bounds: unknown): number[] | undefined {
+  const parts = boundsKey(bounds).split(",").map(Number);
+  return parts.length === 4 && parts.every(Number.isFinite) ? parts : undefined;
+}
+
+function boxContains(outer: readonly number[], inner: readonly number[]): boolean {
+  return (
+    outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3]
+  );
+}
+
 /**
  * The label of the skeleton row a diff node stands for: the row with the same
- * elementId and bounds, else the only label rows with that elementId share.
- * Rows that disagree on the label leave the node to fall back to its id.
+ * elementId and bounds, else the rows with that elementId whose bounds contain
+ * the node's (a checkbox merged into its row), else every row with that
+ * elementId. Rows that disagree on the label leave the node to fall back to its id.
  */
 export function skeletonLabelLookup(rows: readonly SkeletonElement[]): SkeletonLabelLookup {
-  const byPlace = new Map<string, Set<string>>();
-  const byId = new Map<string, Set<string>>();
-  const add = (map: Map<string, Set<string>>, key: string, label: string): void => {
-    map.set(key, (map.get(key) ?? new Set<string>()).add(label));
-  };
+  const byId = new Map<string, SkeletonElement[]>();
   for (const row of rows) {
     if (row.elementId !== undefined && row.label) {
-      add(byPlace, `${row.elementId}\0${boundsKey(row.bounds)}`, row.label);
-      add(byId, row.elementId, row.label);
+      byId.set(row.elementId, [...(byId.get(row.elementId) ?? []), row]);
     }
   }
-  const only = (labels: Set<string> | undefined): string | undefined =>
-    labels?.size === 1 ? [...labels][0] : undefined;
+  const only = (candidates: readonly SkeletonElement[]): string | undefined => {
+    const labels = new Set(candidates.map((row) => row.label!));
+    return labels.size === 1 ? [...labels][0] : undefined;
+  };
   return (attributes) => {
     const elementId = nonEmptyString(attributes.elementId) ?? diffElementId(attributes);
-    if (elementId === undefined) {
+    const candidates = elementId === undefined ? undefined : byId.get(elementId);
+    if (!candidates) {
       return undefined;
     }
-    const placed = byPlace.get(`${elementId}\0${boundsKey(attributes.bounds)}`);
-    return placed ? only(placed) : only(byId.get(elementId));
+    const key = boundsKey(attributes.bounds);
+    const placed = candidates.filter((row) => boundsKey(row.bounds) === key);
+    if (placed.length > 0) {
+      return only(placed);
+    }
+    const box = boundsBox(attributes.bounds);
+    const containing = box ? candidates.filter((row) => boxContains(row.bounds, box)) : [];
+    return only(containing.length > 0 ? containing : candidates);
   };
 }
 

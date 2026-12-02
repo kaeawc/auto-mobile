@@ -92,6 +92,12 @@ describe("summarizeDiffNodes", () => {
       ]);
     });
 
+    test("picks the duplicate-id row whose bounds contain a merged child's", () => {
+      expect(summarizeDiffNodes([projected("s2-dup", [10, 22, 50, 38])], lookup)?.labels).toEqual([
+        "Second",
+      ]);
+    });
+
     test("keeps the id when duplicate rows disagree and none is at its bounds", () => {
       expect(summarizeDiffNodes([projected("s2-dup", [0, 90, 100, 99])], lookup)?.labels).toEqual([
         "s2-dup",

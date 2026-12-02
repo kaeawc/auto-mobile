@@ -20,6 +20,7 @@ function harness() {
   const owned = new Set<string>();
   const ledger = new ReleaseEpochLedger();
   const surfaced: unknown[] = [];
+  const ownershipReleases: string[] = [];
   const port: BoundSessionFenceGatePort = {
     state,
     ownedDeviceSessions: owned,
@@ -48,6 +49,9 @@ function harness() {
     currentHandover: (_id, record) => record.handover,
     outsideBoundSessionError: () => new Error("outside binding"),
     dropHeldSession: () => {},
+    releaseConnectionOwnership: (sessionUuid) => {
+      ownershipReleases.push(sessionUuid);
+    },
     forgetSessionLivenessState: () => {},
     invalidateCache: () => {},
     clearBoundSessionUuid: () => {
@@ -60,10 +64,52 @@ function harness() {
     sessionUuidFromArgs: (args) =>
       typeof args.sessionUuid === "string" ? args.sessionUuid.trim() || undefined : undefined,
   };
-  return { gate: new BoundSessionFenceGate(port), state, owned, ledger, surfaced, port };
+  return {
+    gate: new BoundSessionFenceGate(port),
+    state,
+    owned,
+    ledger,
+    surfaced,
+    ownershipReleases,
+    port,
+  };
 }
 
 describe("BoundSessionFenceGate", () => {
+  // #19492: only this proxy judged a session idle when the daemon reported nothing, so the daemon
+  // still counts this connection as its owner until the proxy gives that ownership back.
+  test("a proxy-local idle fence gives the daemon back this connection's ownership", () => {
+    const h = harness();
+    h.state.boundSessionUuid = "adopted";
+
+    h.gate.retireIdleBinding("adopted");
+
+    expect(h.state.terminalBoundSession?.reason).toBe("replay-lease-expired");
+    expect(h.ownershipReleases).toEqual(["adopted"]);
+  });
+
+  test("a proxy-local idle fence of a session this proxy heartbeats leaves it to the lease", () => {
+    const h = harness();
+    h.state.boundSessionUuid = "minted";
+    h.state.claimableSessions.add("minted");
+
+    h.gate.retireIdleBinding("minted");
+
+    expect(h.state.terminalBoundSession?.reason).toBe("replay-lease-expired");
+    expect(h.ownershipReleases).toEqual([]);
+  });
+
+  test("a daemon-confirmed idle fence leaves ownership to the daemon's own release", () => {
+    const h = harness();
+    h.state.boundSessionUuid = "reported";
+    h.state.daemonIdleReports.set("reported", { releaseAt: 0, reportedAt: 1 });
+
+    h.gate.retireIdleBinding("reported");
+
+    expect(h.state.terminalBoundSession?.reason).toBe("cleanup-expired");
+    expect(h.ownershipReleases).toEqual([]);
+  });
+
   test("distinguishes an implicit result-minted fence from an explicitly named loss", () => {
     const h = harness();
     h.state.terminalBoundSession = {

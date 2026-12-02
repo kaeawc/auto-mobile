@@ -1009,6 +1009,20 @@ export class DeviceAutolockManager {
     }
   }
 
+  /** Drop `mcpSessionId`'s hold on `sessionId` alone; whether it held it (#19492). */
+  releaseMcpSessionOwnership(sessionId: string, mcpSessionId: string): boolean {
+    const acquired = this.mcpSessionAcquiredAutolocks.get(mcpSessionId);
+    const droppedAcquired = acquired?.delete(sessionId) ?? false;
+    if (acquired?.size === 0) {
+      this.mcpSessionAcquiredAutolocks.delete(mcpSessionId);
+    }
+    const droppedRoute = this.mcpSessionAutolockMap.get(mcpSessionId) === sessionId;
+    if (droppedRoute) {
+      this.mcpSessionAutolockMap.delete(mcpSessionId);
+    }
+    return droppedAcquired || droppedRoute;
+  }
+
   releaseMcpSessionBindings(mcpSessionId: string): void {
     this.mcpSessionAcquiredAutolocks.delete(mcpSessionId);
     this.mcpSessionAutolockMap.delete(mcpSessionId);

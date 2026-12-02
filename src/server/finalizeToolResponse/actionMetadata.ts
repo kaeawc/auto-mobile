@@ -4,6 +4,7 @@ import { observationOfPayload, stringifyToolResponse } from "../../utils/toolUti
 import type { readToolEnvelopePayload } from "../../daemon/toolEnvelopePayload";
 import { isRecord } from "../pipeline/isRecord";
 import type { FinalizeToolResponseContext } from "./contracts";
+import { isReducedBackStack, reduceBackStackToCurrentTask } from "./actionBackStack";
 
 /** Skipped for a response the client will never receive (#10081). */
 export function commitDeliveredActionMetadata(
@@ -31,6 +32,29 @@ const ACTION_METADATA_FIELDS = [
   "deviceLockUnknown",
   "accessibilityState",
   "freshness",
+  // Device facts a new screen does not change (#19468).
+  "rotation",
+  "wakefulness",
+  "wakefulnessSource",
+  "intentChooserDetected",
+  "notificationPermissionDetected",
+] as const;
+
+/** Detections whose `true` is a per-call warning the client must act on. */
+const DETECTION_FIELDS: ReadonlySet<string> = new Set([
+  "intentChooserDetected",
+  "notificationPermissionDetected",
+]);
+
+/** Frame-timing fields of `gfxMetrics`; all null means no frame was measured. */
+const GFX_FRAME_FIELDS = [
+  "percentile50thMs",
+  "percentile90thMs",
+  "percentile95thMs",
+  "percentile99thMs",
+  "missedVsyncCount",
+  "slowUiThreadCount",
+  "frameDeadlineMissedCount",
 ] as const;
 const HIERARCHY_METADATA_FIELDS = ["insets", "systemInsets"] as const;
 
@@ -109,6 +133,9 @@ function isAlwaysSentActionBlock(field: string, block: unknown): boolean {
   if (field === "gfxMetrics") {
     return isRecord(block) && block.isStable === false;
   }
+  if (DETECTION_FIELDS.has(field)) {
+    return block === true;
+  }
   // The error-fallback shape (partial) is otherwise identical call to call once capturedAt is ignored.
   return field === "backStack" && isRecord(block) && block.partial === true;
 }
@@ -134,19 +161,44 @@ function isUnchangedActionBlock(field: string, block: unknown, previous: unknown
   );
 }
 
-function compactActionMetadata(
-  payload: Record<string, unknown>,
-  ctx: FinalizeToolResponseContext,
-): Record<string, unknown> {
-  const deviceId = actionMetadataDeviceId(payload, ctx.name);
-  if (!deviceId || !isRecord(payload.observation)) {
+/**
+ * `gfxMetrics` that measured no frame: every frame-timing field `null`. Its
+ * `isStable: false` then says only that no frame stats came back, so it is not
+ * worth a line on every action (#19468). An absent field is not `null`: the
+ * debug-perf reduction removes the ones `performanceAudit` measured.
+ */
+function hasNoFrameData(gfxMetrics: unknown): boolean {
+  return isRecord(gfxMetrics) && GFX_FRAME_FIELDS.every((field) => gfxMetrics[field] === null);
+}
+
+/** The whole `backStack` each compacted response reduced to its current task, for the record. */
+const wholeBackStacks = new WeakMap<FinalizeToolResponseContext, unknown>();
+
+/** Drop blocks that carry nothing whatever the record holds. */
+function withoutEmptyBlocks(payload: Record<string, unknown>): Record<string, unknown> {
+  const observation = payload.observation;
+  if (!isRecord(observation) || !hasNoFrameData(observation.gfxMetrics)) {
     return payload;
   }
+  const rest = { ...observation };
+  delete rest.gfxMetrics;
+  return { ...payload, observation: rest };
+}
+
+function compactActionMetadata(
+  original: Record<string, unknown>,
+  ctx: FinalizeToolResponseContext,
+): Record<string, unknown> {
+  const deviceId = actionMetadataDeviceId(original, ctx.name);
+  if (!deviceId || !isRecord(original.observation)) {
+    return original;
+  }
+  const payload = withoutEmptyBlocks(original);
   const previous = ctx.baselineStore!.getActionMetadata!(ctx.sessionUuid!, deviceId);
   if (!previous) {
     return payload;
   }
-  const observation = payload.observation;
+  const observation = payload.observation as Record<string, unknown>;
   const omittedFields = ACTION_METADATA_FIELDS.filter((field) => {
     const sibling =
       field === "deviceLock"
@@ -168,11 +220,22 @@ function compactActionMetadata(
       sourceHierarchy?.[field] !== undefined &&
       isDeepStrictEqual(sourceHierarchy[field], previous[`viewHierarchy.${field}`]),
   );
-  if (omittedFields.length === 0 && omittedHierarchyFields.length === 0) {
+  const reducedBackStack = omittedFields.includes("backStack")
+    ? undefined
+    : reduceBackStackToCurrentTask(observation.backStack, previous.backStack);
+  if (
+    omittedFields.length === 0 &&
+    omittedHierarchyFields.length === 0 &&
+    reducedBackStack === undefined
+  ) {
     return payload;
   }
 
   const compactedObservation = { ...observation };
+  if (reducedBackStack) {
+    wholeBackStacks.set(ctx, observation.backStack);
+    compactedObservation.backStack = reducedBackStack;
+  }
   for (const field of omittedFields) {
     delete compactedObservation[field];
   }
@@ -186,6 +249,28 @@ function compactActionMetadata(
   return { ...payload, observation: compactedObservation };
 }
 
+/**
+ * Metadata a delivered diff changed under `fields` (`{from, to}`), as the client
+ * now holds it. Without this, a later full response whose value matched the
+ * pre-diff record would be omitted while the client still held the diffed value.
+ */
+function diffedMetadataFields(
+  payload: Record<string, unknown>,
+  name: string,
+): Record<string, unknown> {
+  const observation = observationOfPayload(name, payload);
+  if (!isRecord(observation) || observation.isDiff !== true || !isRecord(observation.fields)) {
+    return {};
+  }
+  const fields = observation.fields;
+  return Object.fromEntries(
+    ACTION_METADATA_FIELDS.filter((field) => isRecord(fields[field])).map((field) => [
+      field,
+      (fields[field] as Record<string, unknown>).to,
+    ]),
+  );
+}
+
 /** Record only final inline blocks, including observe and errors; artifacts do not count. */
 function recordInlineActionMetadata(
   payload: Record<string, unknown>,
@@ -195,7 +280,12 @@ function recordInlineActionMetadata(
   if (!deviceId) {
     return;
   }
-  const blocks = actionMetadataBlocks(payload, ctx.name);
+  const diffed = diffedMetadataFields(payload, ctx.name);
+  const blocks = { ...actionMetadataBlocks(payload, ctx.name), ...diffed };
+  if (isReducedBackStack(blocks.backStack)) {
+    // The client merges the current task into the tasks it holds; record them all.
+    blocks.backStack = wholeBackStacks.get(ctx);
+  }
   const previous = ctx.baselineStore!.getActionMetadata!(ctx.sessionUuid!, deviceId);
   if (Object.keys(blocks).length === 0 && previous) {
     return;
@@ -205,6 +295,12 @@ function recordInlineActionMetadata(
   // Detach values from the response and use the text serializer's wire representation.
   const snapshot: Record<string, unknown> = JSON.parse(stringifyToolResponse(blocks));
   const merged = { ...previous, ...snapshot };
+  // A diff that removed a field leaves the client without it.
+  for (const [field, value] of Object.entries(diffed)) {
+    if (value === undefined) {
+      delete merged[field];
+    }
+  }
   if (snapshot.deviceLock !== undefined) {
     delete merged.deviceLockUnknown;
   } else if (snapshot.deviceLockUnknown !== undefined) {

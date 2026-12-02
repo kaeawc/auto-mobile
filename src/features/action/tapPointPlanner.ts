@@ -36,8 +36,10 @@ import {
 } from "../utility/ElementGeometry";
 import { intersectBounds as intersectTapBounds } from "../../utils/bounds";
 import {
+  isAndroidAppWindowNode,
   isOwnPrototypeNode,
   iosPrototypeBarSafeTapBounds,
+  resolveAppTapUnderSystemBar,
   resolvePrototypeTapUnderSystemBar,
   type PrototypeBarTapDecision,
 } from "./prototypeTapUnderSystemBars";
@@ -170,7 +172,10 @@ export class TapPointPlanner {
     return ime && platform === "ios" ? getIosImeOccluder(ime, screenSize, hierarchy.insets) : ime;
   }
 
-  /** Judge a tap on one of AutoMobile's own prototype controls against the system bars (#10086, #16175). */
+  /**
+   * Judge a tap against the system bars: on one of AutoMobile's own prototype controls (#10086,
+   * #16175), or on an Android app control drawn under them (#18901).
+   */
   prototypeBarTapDecision(
     hierarchy: ViewHierarchyResult,
     element: Element,
@@ -181,9 +186,17 @@ export class TapPointPlanner {
       return { kind: "proceed", point };
     }
     const owner = findTapTargetNode(new SearchableHierarchy().project(hierarchy), element)?.source;
+    const ownedByPrototype = isOwnPrototypeNode(hierarchy, owner);
+    if (
+      !ownedByPrototype &&
+      this.deps.device.platform === "android" &&
+      isAndroidAppWindowNode(hierarchy, owner)
+    ) {
+      return resolveAppTapUnderSystemBar({ hierarchy, bounds, point });
+    }
     return resolvePrototypeTapUnderSystemBar({
       hierarchy,
-      ownedByPrototype: isOwnPrototypeNode(hierarchy, owner),
+      ownedByPrototype,
       bounds,
       point,
       warnIfUnknown: this.deps.device.platform === "ios",
@@ -599,6 +612,20 @@ export class TapPointPlanner {
     }
   }
 
+  private systemBarRefusal(
+    point: { x: number; y: number },
+    { bar, app }: Extract<PrototypeBarTapDecision, { kind: "refuse" }>,
+  ): ActionableError {
+    if (!app) {
+      return this.prototypeBarRefusal(point, bar);
+    }
+    return new TapTargetUnavailableError(
+      `Target is covered by the ${bar}, which takes a tap at (${point.x}, ${point.y}); the app draws it under the system bars. ` +
+        "Scroll it clear with swipeOn, or apply the system bar insets in the app, then retry tapOn.",
+      bar === "navigation bar" ? "navigation-bar" : "no-visible-tap-area",
+    );
+  }
+
   private prototypeBarRefusal(point: { x: number; y: number }, bar: string): ActionableError {
     return new ActionableError(
       `Cannot tap (${point.x}, ${point.y}): the AutoMobile prototype control is under the ${bar} and the touch would not reach it. ` +
@@ -688,7 +715,7 @@ export class TapPointPlanner {
       visibleBounds,
     );
     if (barDecision.kind === "refuse") {
-      throw this.prototypeBarRefusal(clearPoint, barDecision.bar);
+      throw this.systemBarRefusal(clearPoint, barDecision);
     }
     const tapPoint = barDecision.point;
     this.revalidateBarAdjustedIosTapPoint({

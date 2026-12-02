@@ -61,6 +61,7 @@ import {
   type ImeWindow,
 } from "./skeletonProjection/ime";
 import { assignDuplicateIndexes } from "./skeletonProjection/selectorIndexes";
+import { copyVisibilityFlags, describeActionableRows } from "./skeletonProjection/rowVisibility";
 
 export { assignDuplicateIndexes } from "./skeletonProjection/selectorIndexes";
 export {
@@ -536,9 +537,7 @@ function toSkeletonEntry(acc: SkeletonAccumulator): SkeletonElement {
     bounds: acc.bounds,
     affordances: AFFORDANCE_ORDER.filter((affordance) => acc.affordances.has(affordance)),
   };
-  if (acc.occluded) {
-    entry.occluded = true;
-  }
+  copyVisibilityFlags(acc, entry);
   if (acc.elementId !== undefined) {
     entry.elementId = acc.elementId;
   }
@@ -959,6 +958,8 @@ export function projectSkeleton(
   const shadowed = kept.filter((acc) => !emitted.has(acc));
   const actionable = distinct.filter((acc) => acc.affordances.size > 0);
   const nonActionable = distinct.filter((acc) => acc.affordances.size === 0);
+  // Every actionable row names itself or says it cannot, and says when it is mostly hidden (#19469).
+  describeActionableRows(actionable, getSearchableEntries(elements), { viewport, ios });
 
   // One row for the whole IME window, appended last: the keyboard is a mode, not
   // a list of targets, so it must never come before the app's own affordances.

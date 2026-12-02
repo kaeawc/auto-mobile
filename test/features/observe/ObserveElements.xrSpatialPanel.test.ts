@@ -107,7 +107,7 @@ test("non-XR output includes range controls without XR coordinate metadata", () 
   );
   for (const [project, digest] of [
     ["full", "2c974fcdbe4aefea2b82b9d1062a757842091394eb526f09a28e5836d9627ffd"],
-    ["skeleton", "afb5ec3caf40d69b074af04c135195d6953e5b68bc5fb623cd1e39b9ae24e8e5"],
+    ["skeleton", "37ba391861810b90feabe0adefcfd2cb68a5570c1f0be2a176f66dda499fec72"],
   ] as const) {
     const serialized = JSON.stringify(
       sanitizeObserveResult(observation, { dropElements: false, compact: true, project }),

@@ -1944,6 +1944,7 @@ test("shared skeleton uses the same disabled state for iOS booleans and Android 
       ...enabled,
       enabled: false,
     });
+    // Only the full projection knows the row has no labelled descendant (#19469).
     expect(
       projectSkeleton({
         clickable: [{ ...element, enabled: value }],
@@ -1951,7 +1952,7 @@ test("shared skeleton uses the same disabled state for iOS booleans and Android 
         text: [],
         media: [],
       }).skeleton,
-    ).toEqual([{ ...enabled, enabled: false }]);
+    ).toEqual([{ ...enabled, enabled: false, unlabeled: true }]);
   }
 });
 

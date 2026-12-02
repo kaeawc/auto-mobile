@@ -40,14 +40,17 @@ test("pins the default skeleton for the captured watch text-entry screen (#17548
 
 test("gives captured watch alert cells and buttons tap, and the table scroll", () => {
   const { skeleton } = project(permissionAlert.data);
+  // The 187x223 screen shows only the top of the "Don’t Allow" cell, so it is clipped (#19469).
   expect(skeleton).toContainEqual({
     bounds: [0, 203, 187, 250],
     affordances: ["tap"],
+    clipped: true,
     label: "Don’t Allow",
   });
   expect(skeleton).toContainEqual({
     bounds: [51, 212, 135, 235],
     affordances: ["tap"],
+    clipped: true,
     label: "Don’t Allow",
   });
   expect(

@@ -296,6 +296,18 @@ export const skeletonElementSchema = z
       .describe(
         "Fully covered by the Android IME window or the visible iOS keyboard, or an iOS row with no visible tap area: off screen, under a navigation/status/tab bar, scrolled out of its scroll container, or covered by another control; this row has no actionable affordance.",
       ),
+    clipped: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Less than half of this actionable row is visible: the rest is outside its scroll container, under the keyboard, or (iOS) off screen. Prefer another row, or scroll it into view first.",
+      ),
+    unlabeled: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Actionable row with no label of its own or on any descendant; a row without its own text otherwise takes its first labelled descendant's text as label.",
+      ),
     checked: z.boolean().optional(),
     range: rangeValueSchema.optional(),
     selected: z
@@ -319,7 +331,8 @@ export const skeletonElementSchema = z
         "Disambiguator present when a replay-eligible row's elementId, or id-less label, " +
           "repeats among other replay-eligible rows (issue #6221). Eligibility requires valid bounds " +
           "and an affordance; a known viewport excludes off-screen rows unless raw element search is enabled. " +
-          "Pass verbatim as tapOn({ selector, index }) to hit this exact entry.",
+          "Pass verbatim as tapOn({ selector, index }) to hit this exact entry. " +
+          "Index follows tapOn's ranking (topmost window first, then smallest area), not screen order.",
       ),
   })
   .passthrough();

@@ -21,6 +21,14 @@ function bySelectorRank(a: SkeletonAccumulator, b: SkeletonAccumulator): number 
 }
 
 /**
+ * The label the resolver matches this row by. A label taken from a descendant (#19469) belongs to
+ * that descendant's node, so the row keeps the selector identity it had without it.
+ */
+function selectorLabel(entry: SkeletonAccumulator): string | undefined {
+  return entry.inheritedLabel ? undefined : entry.label;
+}
+
+/**
  * Emit a stable per-entry `index` (issue #6221 item 2) on every entry whose
  * `elementId` repeats within this skeleton, so a client can disambiguate with
  * `tapOn({ selector: { elementId }, index: entry.index })` instead of
@@ -60,8 +68,9 @@ export function assignDuplicateIndexes(
     isSelectableForReplay(entry, viewport) ? entry : null,
   );
   for (const entry of candidates) {
-    if (entry.label !== undefined) {
-      const label = normalizeQuotes(entry.label).trim().toLowerCase();
+    const ownLabel = selectorLabel(entry);
+    if (ownLabel !== undefined) {
+      const label = normalizeQuotes(ownLabel).trim().toLowerCase();
       const group = byLabel.get(label) ?? [];
       group.push(entry);
       byLabel.set(label, group);
@@ -180,7 +189,7 @@ function indexSelectorGroup(
       return (
         b &&
         entry.elementId === candidate.elementId &&
-        normalizeQuotes(entry.label ?? "")
+        normalizeQuotes(selectorLabel(entry) ?? "")
           .trim()
           .toLowerCase() ===
           normalizeQuotes(candidate.displayedLabel ?? "")

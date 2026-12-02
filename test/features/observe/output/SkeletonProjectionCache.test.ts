@@ -24,7 +24,7 @@ const captures = [
   [
     "android-focus/playground-text-field-post-tap.json",
     "android",
-    "15b23aa6e14b3622b4439c8c0f9cdb113deb7a66d63163b9eab5ae64d23eb74d",
+    "e6f3d635f0278e47036b0897c0e947f74b2723a5e04573bc64d3e1ae7fe861f3",
   ],
   [
     "android-overlay-window/app-layer-overlay-over-playground.raw.json",
@@ -34,12 +34,12 @@ const captures = [
   [
     "ios/nested-selection/cart-a-item-44-quantity-focused.json",
     "ios",
-    "367b29173478559b5dec0e601a292fa49ef9570166b4bb5cadc0cbac7bd0b060",
+    "b908307ee66caf387257c329d069fba277b18fbea2b562a74941441bdfb4240c",
   ],
   [
     "observe-output/ios-keyboard-states/ios-keyboard-visible.raw.json",
     "ios",
-    "b7da8c09bec0b78ac7fe4e96d43a7d01811e114d9fb146307de5bcfc56c7eb67",
+    "58d4a86e510539476ef462357692c9bcde705c1c670909bac22c644ece8cf0f1",
   ],
   [
     "android-settings/open-by-default-radio-rows.observe.json",
@@ -49,7 +49,7 @@ const captures = [
   [
     "observe/diff/text-input-typed.json",
     "android",
-    "70ba6cde7e3f8fc125efdb0fe7dd9a5ccf74213f657f429ab758b5ce3341fe18",
+    "6303d22137c30de682ec78c887bddce070305433314bf07b01fa17b242f3c8ac",
   ],
   [
     "observe/diff/scroll-after.json",
@@ -59,12 +59,12 @@ const captures = [
   [
     "observe/android-home.json",
     "android",
-    "a8b0503bf352a1ed5fd65393fec3912de16f53b1b484aafdb446d2097eba295c",
+    "792a084eedd23e8475d56b654539c096b45f4c09ffa79a3088c2c34e128d5711",
   ],
   [
     "observe-output/ios-overlay-window/ios-floating-overlay-over-settings.raw.json",
     "ios",
-    "1e5a815e5e30118fc59931c8473e0ed9415490cf3933b995733cd361dbca4024",
+    "111cf1c2e7d48b23e459930c01c20bea8a292eb4adc6988a49759ea0fe348cf4",
   ],
   [
     "ios/nested-selection/scroll-cart-duplicate-container-id.json",

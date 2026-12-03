@@ -111,6 +111,25 @@ export interface ReleaseChecksumEntry {
  */
 export const RELEASE_CHECKSUM_REGISTRY: ReleaseChecksumEntry[] = [
   {
+    version: "0.0.97",
+    apkSha256: "332b0856d6d1baf85434c4bef214af0fdad666bccfcca72b4b28326b569aaba8",
+    ipaSha256: "be0a1f192ce97d86fc63a2bf4fa5e519fa74454bc20a4a2ce3ab94821c012dcf",
+    protoViewerApkSha256: "0247fb96f9ae37fb06459b4591e2c48179d42446ec7726119f837a8cd0f8f637",
+    runnerSha256: "275f102bf70bc48bc868b6445542b153f0726f03bb13c171b5c3e51d58f344d6",
+    runnerSha256Target: "xctest",
+    videoJarSha256: "092ad380e2cc80e763f1d91944113a79e343d8514178439bb2016bf52d9b5e92",
+    screenCaptureHelperSha256: "fe0c02e77508a3230677b2ceee473f3323e8eb5e3ac561310edbab6d8f13fc76",
+    audioLoopbackHelperSha256: "51320ee9cc7744193ca7b29442bdf6bd4cbf8347f0be4e3e52d61ea74913ecc9",
+    tvosRunnerSha256: "5a2b7fb3c2ead096afa229645fde0207a583667ef5192402c11052034b297a41",
+    watchosRunnerSha256: "d99c6be24c360731213086329ad6b95183c7df4a93920ea4490ed1eb2ba57d41",
+    visionosRunnerSha256: "509a594502713ae6053429ce2f7c9857a5cd01f98b5a5decde52ab9ec468f8a1",
+    prototypeAgentSha256: "b1fc58cfc711096df077252e32830ce21a99c7ee079b1d6a74ce39e65713f6d1",
+    prototypeViewerSha256: "ca2fd285d9e2df0d4d922cfbd79233fb94b444d29bb032bb71971cf9237701e7",
+    networkFilterSha256: "8012d56c7f3c71f82db2e5fcd6105779c701af6591136dd78c423b6fa0f1417f",
+    lmkPressureArm64Sha256: "0de62ea4977e1b1be2f7fe2b646319c7988a7df89398a56caa90a0febb7a681c",
+    lmkPressureX8664Sha256: "37a5194393e58b4e715382ff1a81d7e47ad4311307c8a2ea4e6ed76f9f1210fa",
+  },
+  {
     version: "0.0.96",
     apkSha256: "00448b1f87864d591d18316cf038ba860289bacc40d9b96bf7c4d1d0d1d7fc2b",
     ipaSha256: "261e4331ce64b33c75f818fcf320afdda8baed7bcb18933303b364a2e70c27c3",

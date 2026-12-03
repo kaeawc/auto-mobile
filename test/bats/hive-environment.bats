@@ -41,6 +41,9 @@ setup() {
   export PATH="$STUB_BIN:$PATH"
   export HIVE_PREFIX="$PREFIX"
   export HIVE_ETC_DIR="$ETC"
+  # The setup records the HOME it ran with; do not depend on the runner having one.
+  export HOME="$BATS_TEST_TMPDIR/home"
+  mkdir -p "$HOME"
 }
 
 # fixture <asset-name> <sha256-the-stubbed-sha256sum-reports>

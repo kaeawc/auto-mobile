@@ -26,7 +26,7 @@ bytedeco-javacpp = "1.5.14"
 # Java versions
 build-java-target = "21"                   # Used in root build.gradle.kts and playground
 
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 
 # AndroidX versions
 androidx-core = "1.19.1"

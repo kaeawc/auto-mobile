@@ -19,12 +19,14 @@ checkout, `~/.npm` and `~/.cache` are not saved, so a worker still runs
 | bats-core (from source), uv, yq | `bats`, `uv`, `uvx`, `yq`                                                                            | `scripts/hive/pins.sh`                             |
 
 Binaries go to `/usr/local/bin` (the ktfmt JAR to `/usr/local/lib/ktfmt`).
-Downloads are verified against the SHA-256 in the pin file; bun's checksum comes
-from the `SHASUMS256.txt` of the pinned release and bats-core's from the commit
-its tag must resolve to. setup.sh holds no version numbers, so a bump is one
-edit in a pin file. `test/bats/hive-environment-pins.bats` fails when setup.sh
-or verify-tools.sh stops reading a pin, hard-codes a version, or when the
-bats-core pin differs from `scripts/ci/install-fast-validation-deps.sh`.
+Downloads are verified against the SHA-256 in the pin file. bun's checksum comes
+from the `SHASUMS256.txt` of the pinned release. The bats-core tag must resolve
+to the pinned commit.
+
+setup.sh holds no version numbers, so a bump is one edit in a pin file.
+`test/bats/hive-environment-pins.bats` fails when setup.sh or verify-tools.sh
+stops reading a pin or hard-codes a version. It also fails when the bats-core
+pin differs from `scripts/ci/install-fast-validation-deps.sh`.
 
 setup.sh also writes `PATH` and `HOME` to `/etc/environment` and
 `/etc/profile.d/automobile.sh`, because Hive runs the setup with an empty

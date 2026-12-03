@@ -18,6 +18,8 @@
 #   HIVE_ETC_DIR  directory holding environment and profile.d (default /etc)
 
 set -euo pipefail
+# A failing function inside $(...) must stop the setup too (bash 4.4+).
+shopt -s inherit_errexit 2> /dev/null || true
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -90,7 +92,7 @@ install_apt_packages() {
 fetch() {
   local url="$1" sha="$2" namespace="$3" name="$4" dir
   dir="$(mktemp -d "${WORK_DIR}/fetch.XXXXXX")"
-  release_fetch_pinned "$url" "$sha" "${dir}/${name}" "$namespace" >&2 || die "download of ${url} failed"
+  release_fetch_pinned "$url" "$sha" "${dir}/${name}" "$namespace" >&2
   printf '%s\n' "${dir}/${name}"
 }
 
@@ -107,7 +109,7 @@ extract() {
 
 install_bun() {
   local version base asset sums expected zip dir
-  version="$(hive_bun_version "$REPO_ROOT")" || die "cannot read the bun pin from package.json"
+  version="$(hive_bun_version "$REPO_ROOT")"
   base="https://github.com/oven-sh/bun/releases/download/bun-v${version}"
   asset="bun-linux-x64.zip"
   log "bun ${version}"
@@ -115,7 +117,7 @@ install_bun() {
   # package.json holds the version only, so take the checksum from the release's
   # own SHASUMS256.txt.
   sums="${WORK_DIR}/bun-SHASUMS256.txt"
-  release_download_with_backoff "${base}/SHASUMS256.txt" "$sums" || die "download of bun checksums failed"
+  release_download_with_backoff "${base}/SHASUMS256.txt" "$sums"
   expected="$(awk -v asset="$asset" '$2 == asset { print $1 }' "$sums")"
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "no SHA-256 for ${asset} in bun ${version} SHASUMS256.txt"
 

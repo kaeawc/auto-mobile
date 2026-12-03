@@ -97,12 +97,13 @@ check_ktfmt() {
 }
 
 check_apt_tools() {
-  local name
+  local name libraries
   for name in "${APT_COMMANDS[@]}"; do
     if command -v "$name" > /dev/null 2>&1; then ok "$name" "$(command -v "$name")"; else fail "$name" "missing"; fi
   done
   if python3 -c 'import ensurepip, venv' > /dev/null 2>&1; then ok python3-venv "importable"; else fail python3-venv "missing"; fi
-  if ldconfig -p 2> /dev/null | grep -q 'libGL\.so\.1'; then ok libgl1 "libGL.so.1"; else fail libgl1 "missing"; fi
+  libraries="$(ldconfig -p 2> /dev/null || true)"
+  if [[ "$libraries" == *"libGL.so.1 "* ]]; then ok libgl1 "libGL.so.1"; else fail libgl1 "missing"; fi
 }
 
 check_environment_files() {

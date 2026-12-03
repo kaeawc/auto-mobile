@@ -1,0 +1,6 @@
+version: 1
+# Bakes the base toolchain into every worker's environment. The script lives in
+# the repository so CI lints and tests it; see docs/how-it-works/ci/hive-environment.md.
+setup: |
+  bash scripts/hive/setup.sh
+timeout: 20m

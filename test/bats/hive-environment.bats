@@ -247,10 +247,10 @@ run_setup() {
 @test "profile.d puts the tools on PATH and sets HOME for a shell that has neither" {
   run_setup
   [ "$status" -eq 0 ]
-  run env -i /bin/bash --noprofile --norc -c "PATH=/usr/bin:/bin; . '$ETC/profile.d/automobile.sh'; echo \"\$PATH\"; echo \"\$HOME\""
+  run env -i /bin/bash --noprofile --norc -c "PATH=/usr/bin:/bin; unset HOME; . '$ETC/profile.d/automobile.sh'; echo \"\$PATH\"; echo \"\$HOME\""
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$PREFIX/bin:/usr/bin:/bin" ]
-  [ "${lines[1]}" = "/root" ]
+  [ "${lines[1]}" = "$HOME" ]
   # Sourcing it twice does not repeat the entry.
   run env -i /bin/bash --noprofile --norc -c "PATH=/usr/bin:/bin; . '$ETC/profile.d/automobile.sh'; . '$ETC/profile.d/automobile.sh'; echo \"\$PATH\""
   [ "$output" = "$PREFIX/bin:/usr/bin:/bin" ]

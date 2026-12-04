@@ -3,9 +3,11 @@ package dev.jasonpearson.automobile.ctrlproxy.prototype
 import android.net.Uri
 import android.net.http.SslCertificate
 import android.net.http.SslError
+import android.os.Looper
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import androidx.activity.ComponentActivity
 import dev.jasonpearson.automobile.protocol.PrototypeWebViewNode
 import java.io.ByteArrayInputStream
 import org.junit.After
@@ -15,8 +17,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSslErrorHandler
 
@@ -58,6 +62,60 @@ class PrototypeWebViewClientTest {
   }
 
   @Test
+  fun pinnedModuleBlocksALinkTapButKeepsRedirectsAndItsSessionsPinned() {
+    val updates = mutableListOf<PrototypeInteraction>()
+    val pinned = PrototypeWebViewModule(module.fetcher, pinned = true)
+    assertTrue(pinned.session().pinned)
+    val node =
+      PrototypeWebViewNode(
+        url = "https://example.com",
+        allowedOrigins = listOf("https://example.com"),
+      )
+    val pinnedClient = PrototypeWebViewClient(node, pinned, FakePage()) { updates += it }
+    val link = "https://example.com/elsewhere"
+    assertTrue(pinnedClient.shouldOverrideUrlLoading(webView, Resource(link, mainFrame = true)))
+    assertEquals(1, updates.size)
+    assertFalse(
+      pinnedClient.shouldOverrideUrlLoading(
+        webView,
+        Resource(link, mainFrame = true, redirect = true),
+      ),
+    )
+    assertFalse(client.shouldOverrideUrlLoading(webView, Resource(link, mainFrame = true)))
+    val post = Resource(link, mainFrame = true, method = "POST")
+    assertEquals(204, pinnedClient.shouldInterceptRequest(webView, post).statusCode)
+    assertEquals(405, client.shouldInterceptRequest(webView, post).statusCode)
+    pinned.close()
+  }
+
+  @Test
+  fun pinnedFormBlockIsDroppedWhenANewerNavigationReplacedThePage() {
+    val updates = mutableListOf<PrototypeInteraction>()
+    val pinned = PrototypeWebViewModule(module.fetcher, pinned = true)
+    val node =
+      PrototypeWebViewNode(
+        url = "https://example.com",
+        allowedOrigins = listOf("https://example.com"),
+      )
+    val pinnedClient = PrototypeWebViewClient(node, pinned, FakePage()) { updates += it }
+    // An attached view posts to the main looper instead of its detached run queue.
+    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    controller.get().setContentView(webView)
+    fun submit(url: String) =
+      pinnedClient.shouldInterceptRequest(webView, Resource(url, mainFrame = true, method = "POST"))
+
+    submit("https://example.com/form")
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(1, updates.size)
+    submit("https://example.com/stale-form")
+    assertTrue(pinnedClient.beginNavigation("https://example.com/next"))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(1, updates.size)
+    pinned.close()
+    controller.destroy()
+  }
+
+  @Test
   fun sslErrorCancelsEvenAfterRelease() {
     client.release()
     val handler = Shadow.newInstanceOf(SslErrorHandler::class.java)
@@ -72,16 +130,21 @@ class PrototypeWebViewClientTest {
     assertFalse(shadow.wasProceedCalled())
   }
 
-  private class Resource(private val candidate: String) : WebResourceRequest {
+  private class Resource(
+    private val candidate: String,
+    private val mainFrame: Boolean = false,
+    private val redirect: Boolean = false,
+    private val method: String = "GET",
+  ) : WebResourceRequest {
     override fun getUrl(): Uri = Uri.parse(candidate)
 
-    override fun isForMainFrame() = false
+    override fun isForMainFrame() = mainFrame
 
-    override fun isRedirect() = false
+    override fun isRedirect() = redirect
 
     override fun hasGesture() = false
 
-    override fun getMethod() = "GET"
+    override fun getMethod() = method
 
     override fun getRequestHeaders(): Map<String, String> = emptyMap()
   }

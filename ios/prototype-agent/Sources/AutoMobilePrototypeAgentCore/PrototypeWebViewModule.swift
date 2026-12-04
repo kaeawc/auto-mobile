@@ -1,12 +1,19 @@
+/// A `pinned` module keeps every page on the URL its spec authored: store builds pin it so the page
+/// cannot be used to browse (#19512).
 @MainActor
 final class PrototypeWebViewModule: PrototypePlatformModule {
     static let capabilityName = "prototype_platform_webview_v1"
 
     let name = "webview"
+    let pinned: Bool
     var capability: String { Self.capabilityName }
     let events = AsyncStream<PlatformEvent> { $0.finish() }
     let state: [String: JSONValue] = [:]
     private var pages: [String: any PrototypeWebPage] = [:]
+
+    init(pinned: Bool = false) {
+        self.pinned = pinned
+    }
 
     func availability() -> PlatformAvailability { .ready }
 

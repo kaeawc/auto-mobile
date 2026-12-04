@@ -208,6 +208,14 @@ The Android app shell and CtrlProxy accessibility overlay omit the module.
 - `onNavigate` runs when an allowed top-frame page finishes. `onBlockedNavigation` runs when a
   top-frame navigation is blocked. Both bind `{url}`. Subresource blocks are silent.
   `webview.back` and `webview.reload` take `args: {node}` and require an attached node.
+- Store builds pin the page to its authored `url`, so ProtoViewer has no free browsing (#19512).
+  A link tap or form submission is blocked even inside `allowedOrigins`, and no subframe loads.
+  A link to a `#fragment` of the current page still scrolls.
+  On Android a pinned page serves subresources only as images, CSS, fonts, audio or video.
+  It serves SVG only to a request whose `Accept` header names images first, so an SVG cannot be a frame.
+  The authored URL, its redirects, a new `url` from state, reload and `webview.back` still load.
+  Debug and `.dev` builds follow links inside `allowedOrigins`. See the
+  [store web access decision](../../../devlog/2026-12-02-protoviewer-store-web-access.md).
 - Android shares the system WebView data store across the app process. ProtoViewer library Reset
   and Delete wipe it. Web data clearing through MCP `clearStorage` is a follow-up.
 - A CtrlProxy saved prototype (`save` on Android, and on iOS without ProtoViewer) refuses a spec with a `webView`

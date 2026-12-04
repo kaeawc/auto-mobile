@@ -23,6 +23,15 @@ private final class FakeLinkOpener: PrototypeLinkOpener {
 }
 
 @MainActor
+private final class RegistryServices: PrototypeConnectivitySource, PrototypeSettingsURLOpener {
+    func start(_: @escaping @MainActor @Sendable (PrototypeConnectivityReading) -> Void) {}
+    func stop() {}
+    var appSettingsURL: URL? { nil }
+    var notificationSettingsURL: URL? { nil }
+    func open(_: URL) async -> Bool { false }
+}
+
+@MainActor
 final class PrototypeLinksRuntimeTests: XCTestCase {
     private func open(_ module: PrototypeLinksModule, _ url: String, mode: String? = nil) async
         -> PlatformCallResult
@@ -67,6 +76,32 @@ final class PrototypeLinksRuntimeTests: XCTestCase {
         XCTAssertEqual(opener.external.map(\.absoluteString), ["https://example.com"])
         let auto = await open(module, "https://example.com")
         XCTAssertEqual(auto, result("opened", "https://example.com", "external"))
+    }
+
+    func testWithoutAnInAppBrowserWebUrlsOpenExternally() async {
+        let opener = FakeLinkOpener()
+        let module = PrototypeLinksModule(opener: opener, inAppBrowser: false)
+        let auto = await open(module, "https://example.com")
+        XCTAssertEqual(auto, result("opened", "https://example.com", "external"))
+        let inApp = await open(module, "https://example.com/a", mode: "inApp")
+        XCTAssertEqual(inApp, result("fallback", "https://example.com/a", "external"))
+        XCTAssertTrue(opener.inApp.isEmpty)
+        XCTAssertEqual(opener.external.count, 2)
+    }
+
+    func testSystemModulesPassTheInAppChoiceToLinks() async {
+        for inAppLinks in [true, false] {
+            let opener = FakeLinkOpener()
+            let services = RegistryServices()
+            let registry = PrototypePlatformRegistry.systemModules(
+                clipboard: FakePrototypeClipboard(), connectivity: services, links: opener, inAppLinks: inAppLinks,
+                settings: services
+            )
+            _ = await registry.modules["links"]?.call(
+                PlatformCall(callId: "c", call: "links.open", args: ["url": .string("https://example.com")])
+            )
+            XCTAssertEqual(opener.inApp.count, inAppLinks ? 1 : 0)
+        }
     }
 
     func testAnUnhandledSchemeIsUnavailable() async {

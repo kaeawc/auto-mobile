@@ -9,11 +9,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Main-thread navigation state and the authored interactions it emits. */
+/**
+ * Main-thread navigation state and the authored interactions it emits. A [pinned] page stays on its
+ * authored URL: a link it follows is blocked, even inside allowedOrigins (#19512).
+ */
 internal class PrototypeWebViewNavigation(
   private var node: PrototypeWebViewNode,
   private val page: PrototypeWebPage,
   private var interact: (PrototypeInteraction.WebNavigation) -> Unit,
+  private val pinned: Boolean = false,
 ) {
   private var loading = false
   // The status last published and the title written with it, so a late title is written once.
@@ -37,6 +41,16 @@ internal class PrototypeWebViewNavigation(
         PrototypeWebViewPolicy.Allow
     if (!allowed && mainFrame) blocked(url)
     return allowed
+  }
+
+  /**
+   * Whether the page may follow a link from [current] to [url]. A pinned page keeps same-document
+   * fragment links and reports any other link as blocked.
+   */
+  fun follows(url: String, current: String?): Boolean {
+    if (!pinned || sameDocument(url, current)) return true
+    blocked(url)
+    return false
   }
 
   fun load(url: String) {
@@ -104,6 +118,10 @@ internal class PrototypeWebViewNavigation(
     )
   }
 }
+
+/** Whether [url] only moves to a fragment of the [current] document. */
+internal fun sameDocument(url: String, current: String?): Boolean =
+  current != null && url.substringBefore('#') == current.substringBefore('#')
 
 /**
  * A page controls its title, and an oversized one would push the state write past the spec size

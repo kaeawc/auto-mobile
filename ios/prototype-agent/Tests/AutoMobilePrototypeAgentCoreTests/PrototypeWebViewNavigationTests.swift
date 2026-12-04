@@ -18,6 +18,64 @@ final class PrototypeWebViewNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testPinnedPageFollowsNoLinkAndLoadsNoSubframeInsideItsOrigins() async throws {
+        let page = FakeWebPage()
+        let probe = try NavigationProbe(page: page, pinned: true)
+        await probe.navigation.prepare { _ in }
+        probe.navigation.load("https://example.com/")
+        XCTAssertEqual(page.loads.map(\.absoluteString), ["https://example.com/"])
+        XCTAssertTrue(probe.navigation.permits("https://example.com/", mainFrame: true))
+        XCTAssertFalse(probe.navigation.permits("https://example.com/frame", mainFrame: false))
+        XCTAssertEqual(probe.status, "loading", "a refused subframe publishes nothing")
+
+        let link = "https://example.com/elsewhere"
+        XCTAssertFalse(probe.navigation.permits(link, mainFrame: true, newAttempt: true, followed: true))
+        XCTAssertEqual(probe.status, "blocked")
+        XCTAssertEqual(probe.lastActionURL, "page \(link)")
+        XCTAssertEqual(page.loads.count, 1)
+    }
+
+    @MainActor
+    func testUnpinnedPageFollowsLinksAndSubframesInsideItsOrigins() async throws {
+        let page = FakeWebPage()
+        let probe = try NavigationProbe(page: page)
+        await probe.navigation.prepare { _ in }
+        probe.navigation.load("https://example.com/")
+        XCTAssertTrue(probe.navigation.permits("https://example.com/frame", mainFrame: false))
+        XCTAssertTrue(probe.navigation.permits(
+            "https://example.com/elsewhere", mainFrame: true, newAttempt: true, followed: true
+        ))
+        XCTAssertEqual(probe.status, "loading")
+    }
+
+    func testOnlyAFragmentOfTheCurrentDocumentIsTheSameDocument() {
+        let page = "https://example.com/a?q=1"
+        XCTAssertTrue(PrototypeWebViewNavigation.sameDocument("\(page)#top", current: page))
+        XCTAssertTrue(PrototypeWebViewNavigation.sameDocument("\(page)#b", current: "\(page)#a"))
+        XCTAssertFalse(PrototypeWebViewNavigation.sameDocument("https://example.com/b#top", current: page))
+        XCTAssertFalse(PrototypeWebViewNavigation.sameDocument("\(page)#top", current: nil))
+    }
+
+    func testOnlyAFragmentLinkIsExemptFromFollowing() {
+        let page = "https://example.com/a"
+        let nav = PrototypeWebViewNavigation.self
+        XCTAssertFalse(nav.followed("\(page)#top", current: page, link: true, form: false))
+        XCTAssertTrue(nav.followed("https://example.com/b", current: page, link: true, form: false))
+        XCTAssertTrue(nav.followed(page, current: page, link: false, form: true))
+        XCTAssertTrue(nav.followed("\(page)#top", current: page, link: false, form: true))
+        XCTAssertFalse(nav.followed("https://example.com/b", current: page, link: false, form: false))
+    }
+
+    @MainActor
+    func testPresentationKeepsTheWebViewModulePinned() {
+        for pinned in [false, true] {
+            let presentation = PrototypePlatformRegistry(modules: [PrototypeWebViewModule(pinned: pinned)])
+                .forPresentation()
+            XCTAssertEqual((presentation.modules["webview"] as? PrototypeWebViewModule)?.pinned, pinned)
+        }
+    }
+
+    @MainActor
     func testRedirectsAreCheckedAndCancellationPreservesBlockedState() async throws {
         for target in ["https://other.com/redirect", "http://example.com/downgrade"] {
             let page = FakeWebPage()
@@ -156,15 +214,17 @@ private final class NavigationProbe {
     let node: PrototypeNode
     let page: FakeWebPage
     private(set) var updates: [PrototypeWebViewNavigation.Update] = []
-    lazy var navigation = PrototypeWebViewNavigation(node: node, page: page) { [weak self] update in
+    private let pinned: Bool
+    lazy var navigation = PrototypeWebViewNavigation(node: node, page: page, pinned: pinned) { [weak self] update in
         self?.updates.append(update)
     }
 
     var status: String? { updates.last?.writes.first(where: { $0.0 == "status" })?.1.stringValue }
     var lastActionURL: String? { updates.last?.actions.first?.payload?.stringValue }
 
-    init(page: FakeWebPage) throws {
+    init(page: FakeWebPage, pinned: Bool = false) throws {
         self.page = page
+        self.pinned = pinned
         node = try JSONDecoder().decode(PrototypeNode.self, from: Data("""
         {
           "type": "webView", "url": "https://example.com/", "allowedOrigins": ["https://example.com"],

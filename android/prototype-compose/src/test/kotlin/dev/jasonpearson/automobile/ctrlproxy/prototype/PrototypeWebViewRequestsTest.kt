@@ -3,6 +3,7 @@ package dev.jasonpearson.automobile.ctrlproxy.prototype
 import java.io.ByteArrayInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrototypeWebViewRequestsTest {
@@ -35,6 +36,68 @@ class PrototypeWebViewRequestsTest {
     assertEquals(
       200,
       requests.serve(second, "GET", emptyMap(), true, mainFrame.redirectHops).response.status,
+    )
+  }
+
+  @Test
+  fun pinnedPageServesNoSubframeDocument() {
+    val closed = mutableListOf<String>()
+    fun requests(pinned: Boolean) =
+      PrototypeWebViewRequests(
+        origins,
+        PrototypeWebFetcher { url, _, _ ->
+          val type = url.substringAfterLast('/').replace('_', '/')
+          val headers =
+            if (type == "none") emptyMap() else mapOf("content-type" to "$type; charset=utf-8")
+          val body =
+            object : ByteArrayInputStream(byteArrayOf(42)) {
+              override fun close() {
+                closed += url
+              }
+            }
+          PrototypeWebFetchResult(200, "OK", headers, body)
+        },
+        pinned,
+      )
+    val pinned = requests(pinned = true)
+    for (type in listOf("text_html", "application_xhtml+xml", "application_json", "none")) {
+      val url = "$first/$type"
+      val result = pinned.serve(url, "GET", emptyMap(), false)
+      assertEquals(type, 403, result.response.status)
+      assertEquals(type, -1, result.response.body.read())
+      assertNull(result.blockedUrl)
+      assertTrue(type, url in closed)
+    }
+    for (type in
+      listOf(
+        "image_png",
+        "text_css",
+        "font_woff2",
+        "application_font-woff2",
+        "video_mp4",
+      )) {
+      assertEquals(
+        type,
+        200,
+        pinned.serve("$first/$type", "GET", emptyMap(), false).response.status,
+      )
+    }
+    val svg = "$first/image_svg+xml"
+    val image = mapOf("Accept" to "image/avif,image/webp,image/svg+xml,image/*,*/*;q=0.8")
+    val frame = mapOf("Accept" to "text/html,application/xhtml+xml,image/svg+xml;q=0.9,*/*;q=0.8")
+    assertEquals(200, pinned.serve(svg, "GET", image, false).response.status)
+    for (headers in listOf(frame, emptyMap())) {
+      assertEquals(
+        headers.toString(),
+        403,
+        pinned.serve(svg, "GET", headers, false).response.status,
+      )
+    }
+    assertEquals(200, requests(pinned = false).serve(svg, "GET", frame, false).response.status)
+    assertEquals(200, pinned.serve("$first/text_html", "GET", emptyMap(), true).response.status)
+    assertEquals(
+      200,
+      requests(pinned = false).serve("$first/text_html", "GET", emptyMap(), false).response.status,
     )
   }
 

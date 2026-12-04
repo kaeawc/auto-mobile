@@ -72,7 +72,9 @@
             }
 
             func attach(_ webView: WKWebView, node: PrototypeNode, model: PrototypeModel) {
-                let navigation = PrototypeWebViewNavigation(node: node, page: webView) { [weak model] update in
+                let navigation = PrototypeWebViewNavigation(
+                    node: node, page: webView, pinned: module.pinned
+                ) { [weak model] update in
                     model?.webViewNavigation(update)
                 }
                 self.navigation = navigation
@@ -137,14 +139,19 @@
             }
 
             func webView(
-                _: WKWebView, decidePolicyFor action: WKNavigationAction,
+                _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
             ) {
                 let target = action.targetFrame
                 let mainFrame = target?.isMainFrame ?? action.sourceFrame.isMainFrame
+                let url = action.request.url?.absoluteString ?? ""
+                let link = action.navigationType == .linkActivated
+                let form = [.formSubmitted, .formResubmitted].contains(action.navigationType)
                 let allowed = navigation?.permits(
-                    action.request.url?.absoluteString ?? "", mainFrame: mainFrame,
-                    newAttempt: action.navigationType == .linkActivated
+                    url, mainFrame: mainFrame, newAttempt: link || form,
+                    followed: PrototypeWebViewNavigation.followed(
+                        url, current: webView.url?.absoluteString, link: link, form: form
+                    )
                 )
                 guard allowed == true, target != nil, !action.shouldPerformDownload else {
                     decisionHandler(.cancel)

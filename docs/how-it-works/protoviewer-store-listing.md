@@ -38,6 +38,11 @@ position: ProtoViewer is a viewer for design prototypes the user authors, not a 
 - `request` actions run only while the imported-prototype network switch is on. Their responses fill
   the prototype's data model and cannot add components or behaviour.
 - The Local Network prompt appears only after that switch is turned on and confirmed.
+- A store build has no free web browsing, so neither app is Unrestricted Web Access (age rating). The
+  `webView` node stays on the URL its spec authored and follows no link, and iOS `links.open` opens
+  web URLs in Safari, not an in-app browser
+  ([decision](../devlog/2026-12-02-protoviewer-store-web-access.md)). The App Review notes list
+  every platform module.
 - Received prototypes have Report (a mail draft to the published contact) and Hide on both apps.
   Android also blocks a link host (App Store 1.2, Play User Generated Content).
 - Neither app has terms of use or an acceptance step yet. Play User Generated Content requires

@@ -2,6 +2,7 @@ package dev.jasonpearson.automobile.protoviewer
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -276,3 +277,10 @@ internal val protoViewerCapabilities: Set<String>
       PrototypePermissionsModule.CAPABILITY +
       PrototypeSecureStorageModule.CAPABILITY +
       PrototypeWebViewModule.CAPABILITY
+
+/**
+ * A store (non-debuggable) build pins each web view to the URL its spec authored, so it cannot
+ * browse (#19512). Debug builds keep link navigation inside allowedOrigins.
+ */
+internal fun pinsWebView(applicationFlags: Int): Boolean =
+  (applicationFlags and ApplicationInfo.FLAG_DEBUGGABLE) == 0

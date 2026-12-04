@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,7 +33,7 @@ class PrototypeWebViewNavigationTest {
       onBlockedNavigation =
         listOf(PrototypeEmitAction(name = "blocked", payload = JsonPrimitive("{url}"))),
     )
-  private val navigation = PrototypeWebViewNavigation(node, view) { updates += it }
+  private val navigation = PrototypeWebViewNavigation(node, view, { updates += it })
 
   @Test
   fun blocksResolvedUrlBeforeLoadingAndBindsBlockedAction() {
@@ -50,6 +51,25 @@ class PrototypeWebViewNavigationTest {
     val update = updates.single()
     assertEquals(PrototypeScalar.Text("blocked"), update.writes["nav"])
     assertEquals(JsonPrimitive(denied), (update.actions.single() as PrototypeEmitAction).payload)
+  }
+
+  @Test
+  fun pinnedPageBlocksAFollowedLinkInsideItsOriginsAndBindsBlockedAction() {
+    val pinned = PrototypeWebViewNavigation(node, view, { updates += it }, pinned = true)
+    val link = "https://example.com/elsewhere"
+    assertTrue(pinned.follows("$allowed#section", allowed))
+    assertTrue(updates.isEmpty())
+    assertFalse(pinned.follows(link, allowed))
+    assertTrue(view.loads.isEmpty())
+    val update = updates.single()
+    assertEquals(PrototypeScalar.Text("blocked"), update.writes["nav"])
+    assertEquals(JsonPrimitive(link), (update.actions.single() as PrototypeEmitAction).payload)
+  }
+
+  @Test
+  fun unpinnedPageFollowsLinksWithoutPublishing() {
+    assertTrue(navigation.follows("https://example.com/elsewhere", allowed))
+    assertTrue(updates.isEmpty())
   }
 
   @Test

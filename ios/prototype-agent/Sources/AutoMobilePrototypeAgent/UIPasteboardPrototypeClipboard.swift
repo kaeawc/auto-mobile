@@ -32,7 +32,8 @@
 
         static func makeSystemRegistry(
             notifications: (any NotificationCenterClient)? = nil,
-            webView: PrototypeWebViewModule? = nil
+            webView: PrototypeWebViewModule? = nil,
+            inAppLinks: Bool = true
         )
             -> PrototypePlatformRegistry
         {
@@ -40,6 +41,7 @@
                 clipboard: UIPasteboardPrototypeClipboard(),
                 connectivity: NWPathConnectivitySource(),
                 links: UIKitLinkOpener(),
+                inAppLinks: inAppLinks,
                 settings: UIKitSettingsURLOpener(),
                 deviceStatus: [
                     PrototypeDeviceStatusModule.battery(source: UIDeviceBatterySource()),

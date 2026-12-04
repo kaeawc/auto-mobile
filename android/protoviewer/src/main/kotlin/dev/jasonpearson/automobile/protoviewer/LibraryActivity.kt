@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,7 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import kotlinx.coroutines.launch
@@ -60,6 +60,8 @@ class LibraryActivity : ComponentActivity() {
   private lateinit var networkSettings: NetworkSettings
 
   private var pendingExport: LibraryShareExport? by mutableStateOf(null)
+  /** The entry the user tried to share before accepting the terms of use (#19269). */
+  private var pendingTerms: LibraryEntry? by mutableStateOf(null)
   private var sharedName: String? = null
   private var preparingShare = false
   private val shareLauncher =
@@ -93,7 +95,7 @@ class LibraryActivity : ComponentActivity() {
           entries,
           actionFailed,
           ::open,
-          ::share,
+          { share(it) },
           ::delete,
           ReceivedContentActions(
             report = { actionFailed = !received.report(it) },
@@ -108,12 +110,20 @@ class LibraryActivity : ComponentActivity() {
           },
           openLicenses = { startActivity(Intent(this, LicensesActivity::class.java)) },
           openSecurityPolicy = { actionFailed = !launchSecurityPolicy(this) },
+          openTerms = { actionFailed = !launchTermsOfUse(this) },
           openContact = {
             actionFailed = !launchReport(this, getString(R.string.contact_subject), "")
           },
         )
         pendingExport?.let { exported ->
           ShareWarningDialog(exported, send = { send(exported) }, cancel = ::cancelShare)
+        }
+        pendingTerms?.let { entry ->
+          TermsDialog(
+            read = { actionFailed = !launchTermsOfUse(this) },
+            accept = { share(entry, acceptTerms = true) },
+            cancel = { pendingTerms = null },
+          )
         }
       }
     }
@@ -155,8 +165,17 @@ class LibraryActivity : ComponentActivity() {
     super.onDestroy()
   }
 
-  private fun share(entry: LibraryEntry) {
+  /** [acceptTerms] records the user's acceptance from the terms dialog before sharing (#19269). */
+  private fun share(entry: LibraryEntry, acceptTerms: Boolean = false) {
+    if (acceptTerms) {
+      pendingTerms = null
+      services.terms.accept()
+    }
     if (preparingShare || sharedName != null || pendingExport != null) return
+    if (!services.terms.accepted()) {
+      pendingTerms = entry
+      return
+    }
     preparingShare = true
     lifecycleScope.launch {
       var abandoned: LibraryShareExport? = null
@@ -188,12 +207,7 @@ class LibraryActivity : ComponentActivity() {
     pendingExport = null
     sharedName = exported.name
     try {
-      val uri =
-        FileProvider.getUriForFile(
-          this,
-          "$packageName.exports",
-          File(cacheDir, "export/${exported.name}"),
-        )
+      val uri = services.exportUris.uriFor(this, File(cacheDir, "export/${exported.name}"))
       val send =
         Intent(Intent.ACTION_SEND).apply {
           type = PROTOTYPE_BUNDLE_MIME
@@ -252,6 +266,7 @@ internal fun LibraryScreen(
   openLicenses: () -> Unit = {},
   openSecurityPolicy: () -> Unit = {},
   openContact: () -> Unit = {},
+  openTerms: () -> Unit = {},
 ) {
   LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
     item {
@@ -273,21 +288,9 @@ internal fun LibraryScreen(
       )
     }
     if (localNetworkDenied) item { Text(stringResource(R.string.local_network_denied)) }
-    item {
-      ListItem(
-        headlineContent = { Text(stringResource(R.string.open_source_licenses)) },
-        modifier = Modifier.fillMaxWidth().testTag("open-licenses").clickable { openLicenses() },
-      )
-    }
-    item {
-      ListItem(
-        headlineContent = { Text(stringResource(R.string.security_policy)) },
-        modifier =
-          Modifier.fillMaxWidth().testTag("open-security-policy").clickable {
-            openSecurityPolicy()
-          },
-      )
-    }
+    item { SettingsLinkRow(R.string.open_source_licenses, "open-licenses", openLicenses) }
+    item { SettingsLinkRow(R.string.security_policy, "open-security-policy", openSecurityPolicy) }
+    item { SettingsLinkRow(R.string.terms_of_use, "open-terms", openTerms) }
     item {
       ListItem(
         headlineContent = { Text(stringResource(R.string.contact)) },
@@ -307,6 +310,15 @@ internal fun LibraryScreen(
       }
     }
   }
+}
+
+/** A settings row that opens another screen or a published page. */
+@Composable
+private fun SettingsLinkRow(@StringRes label: Int, tag: String, open: () -> Unit) {
+  ListItem(
+    headlineContent = { Text(stringResource(label)) },
+    modifier = Modifier.fillMaxWidth().testTag(tag).clickable { open() },
+  )
 }
 
 /** The confirmation a row's menu asked for; at most one is open at a time. */
@@ -491,6 +503,29 @@ internal fun ShareWarningDialog(
       )
     },
     confirmButton = { TextButton(onClick = send) { Text(stringResource(R.string.share)) } },
+    dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) } },
+  )
+}
+
+/** One-time acceptance of the terms of use before the first share (#19269). */
+@Composable
+internal fun TermsDialog(read: () -> Unit, accept: () -> Unit, cancel: () -> Unit) {
+  AlertDialog(
+    onDismissRequest = cancel,
+    title = { Text(stringResource(R.string.terms_title)) },
+    text = {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        Text(stringResource(R.string.terms_body))
+        TextButton(modifier = Modifier.testTag("read-terms"), onClick = read) {
+          Text(stringResource(R.string.terms_read))
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(modifier = Modifier.testTag("accept-terms"), onClick = accept) {
+        Text(stringResource(R.string.terms_accept))
+      }
+    },
     dismissButton = { TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) } },
   )
 }

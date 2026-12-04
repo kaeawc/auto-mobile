@@ -661,6 +661,50 @@
           }
         }
       }
+    },
+    "Accept and share": {
+      "comment": "Share confirmation action that accepts the terms of use and shares the prototype.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept and share"
+          }
+        }
+      }
+    },
+    "Read the terms of use": {
+      "comment": "Share confirmation action that opens the published terms of use.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the terms of use"
+          }
+        }
+      }
+    },
+    "Before you share a prototype, agree to the ProtoViewer terms of use. Do not share prototypes that are illegal, sexually explicit, hateful, harassing, violent, deceptive or that contain someone else's private data. People who receive your prototype can report or hide it.": {
+      "comment": "Share confirmation asking the user to accept the terms of use before their first share.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before you share a prototype, agree to the ProtoViewer terms of use. Do not share prototypes that are illegal, sexually explicit, hateful, harassing, violent, deceptive or that contain someone else's private data. People who receive your prototype can report or hide it."
+          }
+        }
+      }
+    },
+    "Terms of use": {
+      "comment": "Settings row that opens the published terms of use.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terms of use"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

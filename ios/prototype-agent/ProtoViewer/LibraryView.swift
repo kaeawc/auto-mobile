@@ -8,7 +8,9 @@ struct LibraryView: View {
     let mcpInbox: PrototypeMcpInbox
     let networkSwitch: PrototypeLibraryNetworkSwitch
     var webDataWiper: any PrototypeWebDataWiper = ViewerWebDataWiper()
+    var terms = PrototypeTermsAcceptance()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var navigation = PrototypeLibraryNavigation()
     @State private var mcpOpen: PrototypeMcpRequest?
@@ -107,10 +109,19 @@ struct LibraryView: View {
             )
         }
         .confirmationDialog("Share prototype?", isPresented: $confirmsShare, titleVisibility: .visible) {
-            Button("Share", systemImage: "square.and.arrow.up") { sharesFile = true }
+            // The first share also accepts the terms of use (#19269); importing never asks.
+            if terms.accepted {
+                Button("Share", systemImage: "square.and.arrow.up") { sharesFile = true }
+            } else {
+                Button("Accept and share", systemImage: "square.and.arrow.up") {
+                    terms.accept()
+                    sharesFile = true
+                }
+                Button("Read the terms of use") { openURL(PrototypeTermsOfUse.url) }
+            }
             Button("Cancel", role: .cancel) { finishExport() }
         } message: {
-            Text(preflightMessage)
+            Text(terms.accepted ? preflightMessage : "\(termsMessage)\n\n\(preflightMessage)")
         }
         .onChange(of: confirmsShare) { _, visible in
             if !visible, !sharesFile { finishExport() }
@@ -235,6 +246,13 @@ struct LibraryView: View {
     }
 
     private var exporter: PrototypeLibraryExporter { PrototypeLibraryExporter(store: store) }
+
+    private var termsMessage: String {
+        String(
+            localized: "Before you share a prototype, agree to the ProtoViewer terms of use. Do not share prototypes that are illegal, sexually explicit, hateful, harassing, violent, deceptive or that contain someone else's private data. People who receive your prototype can report or hide it.",
+            comment: "Share confirmation asking the user to accept the terms of use before their first share."
+        )
+    }
 
     private var preflightMessage: String {
         guard let export, !export.warnings.isEmpty else {

@@ -6,7 +6,8 @@
  *
  * Checks the fastlane metadata tree against the Play and App Store limits and required fields, and
  * that the icon source layers parse and share the adaptive-icon canvas, and that the privacy and
- * support URLs are pages the docs site builds (#14144). Reads files only; renders
+ * support URLs are pages the docs site builds (#14144), and that the terms of use are published,
+ * named in the App Review notes and linked by both apps (#19269). Reads files only; renders
  * nothing and needs no native tooling.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -16,7 +17,11 @@ import { ICON_SOURCE_DIR } from "./iconTargets";
 import { validateIconSvg } from "./iconSourceCheck";
 import { loadMkdocsConfig } from "../validate-mkdocs-nav";
 import {
+  checkAppTermsUrls,
   checkDocsSiteUrls,
+  checkTermsOfUse,
+  TERMS_OF_USE_APP_SOURCES,
+  termsOfUseUrl,
   type Finding,
   type ListingFiles,
   validateListing,
@@ -60,13 +65,22 @@ export async function main(): Promise<number> {
     console.error("mkdocs.yml has no site_url; the store privacy and support URLs live there.");
     return 1;
   }
+  const site = {
+    url: siteUrl,
+    hasPage: (page: string) => existsSync(join(repoRoot, "docs", page)),
+  };
   const findings = [
     ...validateListing(files),
-    ...checkDocsSiteUrls(files, {
-      url: siteUrl,
-      hasPage: (page) => existsSync(join(repoRoot, "docs", page)),
-    }),
+    ...checkDocsSiteUrls(files, site),
+    ...checkTermsOfUse(files, site),
   ];
+  const appSources = new Map(
+    TERMS_OF_USE_APP_SOURCES.map((path) => {
+      const full = join(repoRoot, path);
+      return [path, existsSync(full) ? readFileSync(full, "utf8") : undefined] as const;
+    }),
+  );
+  const termsFindings = checkAppTermsUrls(termsOfUseUrl(siteUrl), appSources);
   const readLayer = (name: string): string | undefined => {
     const path = join(repoRoot, ICON_SOURCE_DIR, name);
     return existsSync(path) ? readFileSync(path, "utf8") : undefined;
@@ -80,7 +94,7 @@ export async function main(): Promise<number> {
   ).flat();
   const problems = [
     ...(findings.length > 0 ? [formatFindings(findings)] : []),
-    ...iconFindings.map((finding) => `${finding.path}: ${finding.message}`),
+    ...[...iconFindings, ...termsFindings].map((finding) => `${finding.path}: ${finding.message}`),
   ];
   if (problems.length > 0) {
     console.error(problems.join("\n"));

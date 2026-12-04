@@ -15,6 +15,7 @@ regenerates the table below.
 
 | Date | Kind | Entry |
 | --- | --- | --- |
+| 2026-12-02 | decision | [ProtoViewer terms of use and acceptance before the first share](2026-12-02-protoviewer-terms-acceptance.md) |
 | 2026-12-02 | decision | [Full-mode action responses send only device facts that changed](2026-12-02-full-mode-device-facts.md) |
 | 2026-12-02 | decision | [Action diffs leave out advisory data unless the request asks for it](2026-12-02-action-diff-noise-by-request.md) |
 | 2026-12-01 | decision | [settleMs excludes the adopted observation's screenshot capture](2026-12-01-settle-excludes-adopted-capture.md) |

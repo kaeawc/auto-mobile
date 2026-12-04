@@ -7,7 +7,9 @@ the privacy policy for the app and the source of the App Store and Google Play p
 ## What the app does with your data
 
 - **Stored on the device only.** Imported prototypes (spec, images, fonts), the library list, each
-  prototype's own saved state, and one setting ("Allow network for imported prototypes").
+  prototype's own saved state, one setting ("Allow network for imported prototypes"), which
+  version of the [terms of use](terms.md) you accepted, and the prototypes and link hosts you hid
+  or blocked.
 - **No data is sent to AutoMobile or any third party by the app itself.**
 - **Backups.** Android excludes every domain from cloud backup and device transfer
   (`allowBackup=false`, `fullBackupContent=false`, `data_extraction_rules.xml`). iOS keeps the app's

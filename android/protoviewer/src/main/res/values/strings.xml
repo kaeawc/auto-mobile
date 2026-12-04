@@ -157,6 +157,16 @@
   <string name="contact">Report a problem or contact us</string>
   <!-- Email subject of a general support or abuse message. -->
   <string name="contact_subject">ProtoViewer feedback</string>
+  <!-- Library row that opens the published terms of use. -->
+  <string name="terms_of_use">Terms of use</string>
+  <!-- Title of the dialog asking the user to accept the terms of use before their first share. -->
+  <string name="terms_title">Accept the terms of use?</string>
+  <!-- Body of the terms acceptance dialog shown before the first share. -->
+  <string name="terms_body">Before you share a prototype, agree to the ProtoViewer terms of use. Do not share prototypes that are illegal, sexually explicit, hateful, harassing, violent, deceptive or that contain someone else\'s private data. People who receive your prototype can report or hide it.</string>
+  <!-- Button in the terms acceptance dialog that opens the full terms of use. -->
+  <string name="terms_read">Read the terms of use</string>
+  <!-- Button that accepts the terms of use and continues sharing. -->
+  <string name="terms_accept">Accept and share</string>
   <!-- Refusal shown instead of an imported prototype containing a web page while network is off. No placeholders; authored node paths are not displayed. -->
   <string name="webview_import_refused">This prototype contains a web page. Turn on Allow network for imported prototypes in Settings to open it.</string>
 </resources>

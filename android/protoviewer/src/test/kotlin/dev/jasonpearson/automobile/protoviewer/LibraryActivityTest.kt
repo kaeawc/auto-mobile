@@ -2,6 +2,7 @@ package dev.jasonpearson.automobile.protoviewer
 
 import android.app.ActivityManager
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -33,11 +34,14 @@ class LibraryActivityTest {
   private val repository = FakeLibraryRepository()
   private val settings = FakeSettingsStore()
   private val blocklist = FakeContentBlocklist()
+  private val terms = MemoryTermsAcceptance()
   private val permission = FakeLocalNetworkPermission()
   private val grant = FakeLocalNetworkGrant()
   private val exports = FakeExportFiles()
   private val sharer = CanonicalLibrarySharer(repository, exports, IdGenerator { SECOND })
   private var controller: ActivityController<LibraryActivity>? = null
+  /** Real by default; tests other than the share-grant check fake it (see [ExportUris]). */
+  private var exportUris: ExportUris = FileProviderExportUris
 
   @Before
   fun configure() {
@@ -52,6 +56,8 @@ class LibraryActivityTest {
         localNetworkGrant = grant,
         sharer = sharer,
         blocklist = blocklist,
+        terms = terms,
+        exportUris = exportUris,
       )
     }
   }
@@ -77,6 +83,70 @@ class LibraryActivityTest {
     val policy = shadowOf(activity).nextStartedActivity
     assertEquals(Intent.ACTION_VIEW, policy.action)
     assertEquals(SECURITY_POLICY_URL, policy.dataString)
+  }
+
+  @Test
+  fun termsRowOpensThePublishedTermsOfUse() {
+    val activity = launch()
+    compose.onNodeWithTag("open-terms").performClick()
+    val page = shadowOf(activity).nextStartedActivity
+    assertEquals(Intent.ACTION_VIEW, page.action)
+    assertEquals(TERMS_OF_USE_URL, page.dataString)
+  }
+
+  @Test
+  fun firstShareWaitsForTermsAcceptanceThenSharesWithoutAskingAgain() {
+    exportUris = ExportUris { _, file -> Uri.parse("content://exports/${file.name}") }
+    repository.prototypes[FIRST] = Fixtures.prototype()
+    val activity = launch()
+    openMenu()
+    compose.onNodeWithText("Share").performClick()
+    compose.onNodeWithText("Accept the terms of use?").assertIsDisplayed()
+    assertNull(shadowOf(activity).nextStartedActivity)
+    assertTrue(exports.files.isEmpty())
+    compose.onNodeWithTag("accept-terms").performClick()
+    compose.waitForIdle()
+    assertTrue(terms.accepted())
+    compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
+    val chooser = shadowOf(activity).nextStartedActivity
+    assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+    shadowOf(activity).receiveResult(chooser, android.app.Activity.RESULT_OK, Intent())
+    compose.waitForIdle()
+    openMenu()
+    compose.onNodeWithText("Share").performClick()
+    compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
+    assertEquals(Intent.ACTION_CHOOSER, shadowOf(activity).nextStartedActivity?.action)
+  }
+
+  @Test
+  fun readingTheTermsOpensThePublishedPageAndKeepsAsking() {
+    repository.prototypes[FIRST] = Fixtures.prototype()
+    val activity = launch()
+    openMenu()
+    compose.onNodeWithText("Share").performClick()
+    compose.onNodeWithTag("read-terms").performClick()
+    val page = shadowOf(activity).nextStartedActivity
+    assertEquals(Intent.ACTION_VIEW, page.action)
+    assertEquals(TERMS_OF_USE_URL, page.dataString)
+    assertFalse(terms.accepted())
+    assertTrue(exports.files.isEmpty())
+    compose.onNodeWithText("Accept the terms of use?").assertIsDisplayed()
+  }
+
+  @Test
+  fun cancellingTheTermsSharesNothingAndAsksAgainNextTime() {
+    repository.prototypes[FIRST] = Fixtures.prototype()
+    val activity = launch()
+    openMenu()
+    compose.onNodeWithText("Share").performClick()
+    compose.onNodeWithText("Cancel").performClick()
+    compose.onNodeWithText("Accept the terms of use?").assertDoesNotExist()
+    assertFalse(terms.accepted())
+    assertNull(shadowOf(activity).nextStartedActivity)
+    assertTrue(exports.files.isEmpty())
+    openMenu()
+    compose.onNodeWithText("Share").performClick()
+    compose.onNodeWithText("Accept the terms of use?").assertIsDisplayed()
   }
 
   @Test
@@ -343,6 +413,7 @@ class LibraryActivityTest {
   @Test
   fun shareGrantsOnlyReadAccessToScopedCanonicalExportAndCleansOnReturn() {
     repository.prototypes[FIRST] = Fixtures.prototype()
+    terms.accept()
     val activity = launch()
     compose
       .onNodeWithContentDescription("More options for ${Fixtures.entry().label}")

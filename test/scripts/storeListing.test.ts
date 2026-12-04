@@ -5,14 +5,18 @@ import {
 } from "../../scripts/store-listing/validate-store-listing";
 import { validateIconSvg } from "../../scripts/store-listing/iconSourceCheck";
 import {
+  checkAppTermsUrls,
   checkDocsSiteUrls,
+  checkTermsOfUse,
   docsPageCandidates,
+  TERMS_OF_USE_APP_SOURCES,
+  termsOfUseUrl,
   lengthOf,
   validateListing,
   type ListingFiles,
 } from "../../scripts/store-listing/storeListing";
 import { loadMkdocsConfig } from "../../scripts/validate-mkdocs-nav";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
@@ -218,6 +222,54 @@ describe("docs-site privacy and support URLs", () => {
   });
 });
 
+describe("terms of use (#19269)", () => {
+  const SITE = "https://docs.example/project/";
+  const TERMS = `${SITE}protoviewer/terms/`;
+  const notes = (text: string) => validTree({ "ios/review_information/notes.txt": `${text}\n` });
+  const site = (pages: string[]) => ({
+    url: SITE,
+    hasPage: (page: string) => pages.includes(page),
+  });
+
+  test("builds the terms URL under the docs site with or without a trailing slash", () => {
+    expect(termsOfUseUrl(SITE)).toBe(TERMS);
+    expect(termsOfUseUrl(SITE.slice(0, -1))).toBe(TERMS);
+  });
+
+  test("accepts a built terms page that the App Review notes name", () => {
+    const files = notes(`Terms of use: the first Share asks to accept ${TERMS}.`);
+    expect(checkTermsOfUse(files, site(["protoviewer/terms.md"]))).toEqual([]);
+  });
+
+  test("rejects a missing terms page and notes that do not name it", () => {
+    expect(checkTermsOfUse(notes("No terms here."), site([]))).toEqual([
+      {
+        path: "ios/review_information/notes.txt",
+        message: `no docs page builds the terms of use (${TERMS}); expected docs/protoviewer/terms.md or docs/protoviewer/terms/index.md`,
+      },
+      {
+        path: "ios/review_information/notes.txt",
+        message: `must name the terms of use users accept before sharing (${TERMS})`,
+      },
+    ]);
+  });
+
+  test("requires every app to link the published terms URL", () => {
+    const [android, ios] = TERMS_OF_USE_APP_SOURCES;
+    const sources = new Map<string, string | undefined>([
+      [android, `internal const val TERMS_OF_USE_URL = "${TERMS}"`],
+      [ios, `static let url = URL(string: "${SITE}terms/")!`],
+    ]);
+    expect(checkAppTermsUrls(TERMS, sources)).toEqual([
+      { path: ios, message: `must link the published terms of use "${TERMS}"` },
+    ]);
+    expect(checkAppTermsUrls(TERMS, new Map([[android, undefined]]))).toEqual([
+      { path: android, message: `must link the published terms of use "${TERMS}"` },
+      { path: ios, message: `must link the published terms of use "${TERMS}"` },
+    ]);
+  });
+});
+
 describe("the committed ProtoViewer listing", () => {
   const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -237,6 +289,17 @@ describe("the committed ProtoViewer listing", () => {
         hasPage: (page) => existsSync(join(repoRoot, "docs", page)),
       }),
     ).toEqual([]);
+  });
+
+  test("publishes the terms of use that both apps link", async () => {
+    const siteUrl = String((await loadMkdocsConfig(join(repoRoot, "mkdocs.yml"))).site_url);
+    const files = readListingTree(join(repoRoot, "fastlane/metadata"));
+    const hasPage = (page: string) => existsSync(join(repoRoot, "docs", page));
+    expect(checkTermsOfUse(files, { url: siteUrl, hasPage })).toEqual([]);
+    const sources = new Map(
+      TERMS_OF_USE_APP_SOURCES.map((path) => [path, readFileSync(join(repoRoot, path), "utf8")]),
+    );
+    expect(checkAppTermsUrls(termsOfUseUrl(siteUrl), sources)).toEqual([]);
   });
 });
 

@@ -31,14 +31,24 @@ import os
                 // simulator's hardware keyboard so it needs no focused field (#18908).
                 if let usages = try GesturePerformer.letterChordUsages(key: normalizedKey, modifiers: modifiers) {
                     GesturePhaseDiagnostics.current?.begin("keyDelivery")
+                    let previousApp = elementLocator.foregroundBundleId
                     try await pressKeyboardChordViaHID(usages: usages, key: key)
                     if GesturePerformer.isHomeChord(usages) {
                         // The HID dispatch has no feedback, and some SpringBoards (iPhone Duo)
                         // accept Cmd+H without acting on it (#19062): only report success once
-                        // the home screen is showing.
+                        // the home screen is showing and the app that was in front left it (#19491).
+                        let isPad = UIDevice.current.userInterfaceIdiom == .pad
                         let home = try await KeyboardWait.destructivePostCondition(clock: keyboardClock) {
                             catchingObjCExceptionNonThrowing({
-                                SpringBoardHomeScreenDetector.isShowing(in: springboard)
+                                GesturePerformer.homeChordReachedHome(
+                                    iconListShowing: SpringBoardHomeScreenDetector.isShowing(in: springboard),
+                                    previousApp: previousApp,
+                                    previousAppStillForeground: previousApp.map {
+                                        XCUIApplication.withoutUIInterruptions(bundleIdentifier: $0).state
+                                            == .runningForeground
+                                    } ?? false,
+                                    isPad: isPad
+                                )
                             }, fallback: false)
                         }
                         guard home else {

@@ -218,14 +218,27 @@ export type InputKeyIosClientFactory = (device: BootedDevice) => InputKeyIosClie
 /** Verified Home navigation, the same route `pressButton home` takes on an iOS Simulator. */
 export type IosHomeNavigator = (signal?: AbortSignal) => Promise<void>;
 
+/** The app in front of an iOS device, read from a fresh runner hierarchy; undefined when unknown. */
+export type IosForegroundAppReader = (signal?: AbortSignal) => Promise<string | undefined>;
+
 /** What the runner reports when a simulator's SpringBoard ignores Cmd+H (iPhone Duo, #19062). */
 const HOME_CHORD_IGNORED = "the home screen did not appear after Cmd+H";
 
 const HOME_CHORD_FALLBACK_WARNING =
   "Cmd+H did not reach the home screen on this simulator (seen on iPhone Duo), so the Home button was pressed instead";
 
-const defaultInputKeyIosClientFactory: InputKeyIosClientFactory = (device) =>
-  IOSCtrlProxyClient.getInstance(device);
+const SPRINGBOARD_BUNDLE_ID = "com.apple.springboard";
+
+/** One hierarchy read after a Cmd+H the runner reported delivered. */
+const HOME_CHORD_FOREGROUND_READ_TIMEOUT_MS = 1500;
+
+function isHomeChord(key: InputKeyName, modifiers: readonly InputKeyModifier[]): boolean {
+  return key === "h" && modifiers.length === 1 && modifiers[0] === "meta";
+}
+
+const defaultIosClient = (device: BootedDevice) => IOSCtrlProxyClient.getInstance(device);
+
+const defaultInputKeyIosClientFactory: InputKeyIosClientFactory = defaultIosClient;
 
 /** Shapes a runner reply that is not an indeterminate dispatch into an InputKeyResult. */
 function iosInputKeyResult(
@@ -265,6 +278,7 @@ export class InputKey {
   private readonly iosClientFactory: InputKeyIosClientFactory;
   private readonly iosRawInput?: IosSimulatorRawInput;
   private readonly iosHome: IosHomeNavigator;
+  private readonly iosForegroundApp: IosForegroundAppReader;
 
   constructor(
     device: BootedDevice,
@@ -275,6 +289,7 @@ export class InputKey {
       iosClientFactory = defaultInputKeyIosClientFactory,
       iosRawInput,
       iosHome,
+      iosForegroundApp,
     }: {
       adbFactory?: AdbClientFactory;
       frameContextValidator?: FrameContextValidator;
@@ -284,6 +299,8 @@ export class InputKey {
       iosRawInput?: IosSimulatorRawInput | null;
       /** Home navigation for a Cmd+H the simulator ignored; defaults to HomeScreen's. */
       iosHome?: IosHomeNavigator;
+      /** Reads the foreground app after a Cmd+H the runner reported delivered (#19491). */
+      iosForegroundApp?: IosForegroundAppReader;
     } = {},
   ) {
     this.adbFactory = adbFactory;
@@ -299,6 +316,17 @@ export class InputKey {
           timer,
           collaborators: { iosRawInput: this.iosRawInput ?? null },
         }).executeIosHomeNavigation({ signal }));
+    this.iosForegroundApp =
+      iosForegroundApp ??
+      (async (signal) => {
+        const response = await defaultIosClient(device).requestHierarchySync(
+          undefined,
+          true,
+          signal,
+          { timeoutMs: HOME_CHORD_FOREGROUND_READ_TIMEOUT_MS },
+        );
+        return response?.hierarchy.packageName || undefined;
+      });
     this.adb = adbFactory.create(device);
   }
 
@@ -488,7 +516,7 @@ export class InputKey {
         { key, modifiers: uniqueModifiers, timeoutMs },
         routing,
       );
-      return this.homeChordFallback(result, routing.signal);
+      return this.homeChordFallback(result, uniqueModifiers, routing.signal);
     }
     let dispatched = false;
     let unreachable = false;
@@ -557,13 +585,31 @@ export class InputKey {
 
   /**
    * The iPhone Duo simulator's SpringBoard accepts Cmd+H without going home (#19062). Cmd+H means
-   * Home, so take the verified Home route `pressButton home` uses and say so in a warning.
+   * Home, so take the verified Home route `pressButton home` uses and say so in a warning. The
+   * runner's own check can pass with the app still in front (#19491), so a reported success is
+   * checked against the foreground app too.
    */
   private async homeChordFallback(
     result: InputKeyResult,
+    modifiers: readonly InputKeyModifier[],
     signal?: AbortSignal,
   ): Promise<InputKeyResult> {
-    if (result.success || !result.error?.includes(HOME_CHORD_IGNORED)) {
+    let failure = result;
+    if (result.success) {
+      if (!isHomeChord(result.key, modifiers)) {
+        return result;
+      }
+      const foregroundApp = await this.readForegroundAfterHomeChord(signal);
+      if (foregroundApp === undefined || foregroundApp === SPRINGBOARD_BUNDLE_ID) {
+        return result;
+      }
+      failure = {
+        success: false,
+        key: result.key,
+        keyCode: result.keyCode,
+        error: `Key 'h' with meta was not delivered: ${HOME_CHORD_IGNORED} (${foregroundApp} is still in front). This simulator accepts the chord without acting on it (seen on iPhone Duo); use pressButton home or homeScreen instead`,
+      };
+    } else if (!result.error?.includes(HOME_CHORD_IGNORED)) {
       return result;
     }
     try {
@@ -571,7 +617,7 @@ export class InputKey {
     } catch (error) {
       throwIfAborted(signal);
       logger.warn(`Home fallback after an ignored Cmd+H failed: ${errorMessage(error)}`, error);
-      return result;
+      return failure;
     }
     return {
       success: true,
@@ -579,6 +625,18 @@ export class InputKey {
       keyCode: result.keyCode,
       warning: HOME_CHORD_FALLBACK_WARNING,
     };
+  }
+
+  /** The foreground app after a delivered Cmd+H, or undefined when it cannot be read. */
+  private async readForegroundAfterHomeChord(signal?: AbortSignal): Promise<string | undefined> {
+    try {
+      return await this.iosForegroundApp(signal);
+    } catch (error) {
+      throwIfAborted(signal);
+      // The runner already confirmed the home screen; an unreadable foreground leaves its answer.
+      logger.warn(`Could not read the foreground app after Cmd+H: ${errorMessage(error)}`, error);
+      return undefined;
+    }
   }
 
   /** A key through the iOS Simulator HID helper, or undefined when it sent nothing. */

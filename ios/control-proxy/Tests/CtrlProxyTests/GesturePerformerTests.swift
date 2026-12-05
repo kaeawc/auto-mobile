@@ -33,6 +33,42 @@ final class LetterChordUsageTests: XCTestCase {
         XCTAssertTrue(GesturePerformer.homeChordNotDeliveredMessage.contains("pressButton home"))
     }
 
+    func testHomeChordNeedsTheFrontAppToLeaveTheForeground() {
+        // #19491: the iPhone Duo shows SpringBoard's icon list while Safari stays in front.
+        XCTAssertFalse(GesturePerformer.homeChordReachedHome(
+            iconListShowing: true, previousApp: "com.apple.mobilesafari",
+            previousAppStillForeground: true, isPad: false
+        ))
+        XCTAssertTrue(GesturePerformer.homeChordReachedHome(
+            iconListShowing: true, previousApp: "com.apple.mobilesafari",
+            previousAppStillForeground: false, isPad: false
+        ))
+        XCTAssertFalse(GesturePerformer.homeChordReachedHome(
+            iconListShowing: false, previousApp: "com.apple.mobilesafari",
+            previousAppStillForeground: false, isPad: false
+        ))
+    }
+
+    func testHomeChordFromSpringBoardOrUnknownAppUsesTheIconList() {
+        for previousApp in [nil, "com.apple.springboard", "com.apple.Spotlight"] {
+            XCTAssertTrue(GesturePerformer.homeChordReachedHome(
+                iconListShowing: true, previousApp: previousApp, previousAppStillForeground: true, isPad: false
+            ), previousApp ?? "nil")
+        }
+    }
+
+    func testHomeChordOnIPadTrustsTheIconListForAParkedWindow() {
+        // #18828: Home parks an iPad window, which keeps reporting .runningForeground.
+        XCTAssertTrue(GesturePerformer.homeChordReachedHome(
+            iconListShowing: true, previousApp: "com.apple.DocumentsApp",
+            previousAppStillForeground: true, isPad: true
+        ))
+        XCTAssertFalse(GesturePerformer.homeChordReachedHome(
+            iconListShowing: false, previousApp: "com.apple.DocumentsApp",
+            previousAppStillForeground: false, isPad: true
+        ))
+    }
+
     func testOnlyModifiedLettersUseTheChordPath() throws {
         XCTAssertNil(try GesturePerformer.letterChordUsages(key: "h", modifiers: []))
         XCTAssertNil(try GesturePerformer.letterChordUsages(key: "escape", modifiers: ["meta"]))
